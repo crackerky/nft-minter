@@ -1,0 +1,228 @@
+import { BLOCKFROST_PROJECT_ID, NETWORK, CIP25_METADATA_LABEL } from './constants'
+
+export interface NFTMetadata {
+  name: string
+  description: string
+  image: string
+  traits?: { [key: string]: string | number }
+  mediaType?: string
+}
+
+export interface MintResult {
+  txHash: string
+  policyId: string
+  assetNames: string[]
+}
+
+let lucidInstance: any = null
+
+export async function initLucid() {
+  if (lucidInstance) return lucidInstance
+
+  if (!BLOCKFROST_PROJECT_ID) {
+    throw new Error('Blockfrost project ID not configured')
+  }
+
+  const { Lucid, Blockfrost } = await import('lucid-cardano')
+  
+  lucidInstance = await Lucid.new(
+    new Blockfrost(
+      NETWORK === 'mainnet' 
+        ? 'https://cardano-mainnet.blockfrost.io/api/v0'
+        : 'https://cardano-preprod.blockfrost.io/api/v0',
+      BLOCKFROST_PROJECT_ID
+    ),
+    NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
+  )
+
+  return lucidInstance
+}
+
+export function createTimeLockedPolicy(validUntil: number): string {
+  const nativeScript = {
+    type: 'all',
+    scripts: [
+      {
+        type: 'before',
+        slot: validUntil
+      }
+    ]
+  }
+  
+  return JSON.stringify(nativeScript)
+}
+
+export function createNFTMetadata(
+  policyId: string, 
+  assetName: string, 
+  metadata: NFTMetadata
+): any {
+  return {
+    [CIP25_METADATA_LABEL]: {
+      [policyId]: {
+        [assetName]: {
+          name: metadata.name,
+          description: metadata.description,
+          image: metadata.image,
+          mediaType: metadata.mediaType || 'image/jpeg',
+          ...(metadata.traits && { traits: metadata.traits })
+        }
+      }
+    }
+  }
+}
+
+export async function mintSingleNFT(
+  walletApi: any,
+  assetName: string,
+  metadata: NFTMetadata
+): Promise<MintResult> {
+  const lucid = await initLucid()
+  const { fromText } = await import('lucid-cardano')
+  
+  lucid.selectWallet(walletApi)
+
+  const currentSlot = await lucid.currentSlot()
+  const validUntil = currentSlot + 10000
+  
+  const mintingPolicy = lucid.utils.nativeScriptFromJson({
+    type: 'all',
+    scripts: [
+      {
+        type: 'before',
+        slot: validUntil
+      }
+    ]
+  })
+
+  const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
+  
+  const assets = { [`${policyId}${fromText(assetName)}`]: 1n }
+  
+  const nftMetadata = createNFTMetadata(policyId, fromText(assetName), metadata)
+
+  const tx = await lucid
+    .newTx()
+    .mintAssets(assets)
+    .validTo(validUntil)
+    .attachMintingPolicy(mintingPolicy)
+    .attachMetadata(CIP25_METADATA_LABEL, nftMetadata[CIP25_METADATA_LABEL])
+    .complete()
+
+  const signedTx = await tx.sign().complete()
+  const txHash = await signedTx.submit()
+
+  return {
+    txHash,
+    policyId,
+    assetNames: [assetName]
+  }
+}
+
+export async function mintBatchNFTs(
+  walletApi: any,
+  nfts: Array<{ assetName: string; metadata: NFTMetadata }>
+): Promise<MintResult> {
+  const lucid = await initLucid()
+  const { fromText } = await import('lucid-cardano')
+  
+  lucid.selectWallet(walletApi)
+
+  const currentSlot = await lucid.currentSlot()
+  const validUntil = currentSlot + 10000
+  
+  const mintingPolicy = lucid.utils.nativeScriptFromJson({
+    type: 'all',
+    scripts: [
+      {
+        type: 'before',
+        slot: validUntil
+      }
+    ]
+  })
+
+  const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
+  
+  const assets: any = {}
+  const batchMetadata: any = {}
+  
+  nfts.forEach(({ assetName, metadata }) => {
+    const hexAssetName = fromText(assetName)
+    assets[`${policyId}${hexAssetName}`] = 1n
+    
+    batchMetadata[hexAssetName] = {
+      name: metadata.name,
+      description: metadata.description,
+      image: metadata.image,
+      mediaType: metadata.mediaType || 'image/jpeg',
+      ...(metadata.traits && { traits: metadata.traits })
+    }
+  })
+
+  const fullMetadata = {
+    [CIP25_METADATA_LABEL]: {
+      [policyId]: batchMetadata
+    }
+  }
+
+  const tx = await lucid
+    .newTx()
+    .mintAssets(assets)
+    .validTo(validUntil)
+    .attachMintingPolicy(mintingPolicy)
+    .attachMetadata(CIP25_METADATA_LABEL, fullMetadata[CIP25_METADATA_LABEL])
+    .complete()
+
+  const signedTx = await tx.sign().complete()
+  const txHash = await signedTx.submit()
+
+  return {
+    txHash,
+    policyId,
+    assetNames: nfts.map(nft => nft.assetName)
+  }
+}
+
+export async function estimateTransactionFee(
+  walletApi: any,
+  nftCount: number
+): Promise<number> {
+  try {
+    const lucid = await initLucid()
+    const { fromText } = await import('lucid-cardano')
+    
+    lucid.selectWallet(walletApi)
+
+    const currentSlot = await lucid.currentSlot()
+    const validUntil = currentSlot + 10000
+    
+    const mintingPolicy = lucid.utils.nativeScriptFromJson({
+      type: 'all',
+      scripts: [
+        {
+          type: 'before',
+          slot: validUntil
+        }
+      ]
+    })
+
+    const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
+    
+    const assets: any = {}
+    for (let i = 0; i < nftCount; i++) {
+      assets[`${policyId}${fromText(`TestNFT${i}`)}`] = 1n
+    }
+
+    const tx = await lucid
+      .newTx()
+      .mintAssets(assets)
+      .validTo(validUntil)
+      .attachMintingPolicy(mintingPolicy)
+      .complete()
+
+    return Number(tx.fee) / 1000000
+  } catch (error) {
+    console.error('Error estimating transaction fee:', error)
+    throw error
+  }
+}

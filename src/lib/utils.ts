@@ -1,0 +1,68 @@
+import { type ClassValue, clsx } from 'clsx'
+import { twMerge } from 'tailwind-merge'
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs))
+}
+
+export function calculateMintFee(nftCount: number): number {
+  if (nftCount === 1) {
+    return 0.17
+  }
+  
+  const baseTransactionFee = 0.17
+  const utxoFee = 0.3
+  const metadataFee = nftCount * 0.02
+  
+  return baseTransactionFee + utxoFee + metadataFee
+}
+
+export function formatAda(amount: number): string {
+  return `${amount.toFixed(3)} ADA`
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 Bytes'
+  
+  const k = 1024
+  const sizes = ['Bytes', 'KB', 'MB', 'GB']
+  const i = Math.floor(Math.log(bytes) / Math.log(k))
+  
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+}
+
+export function isValidIPFSHash(hash: string): boolean {
+  return /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/.test(hash)
+}
+
+export function createNativeScript(validAfter?: number, validBefore?: number) {
+  const script: any = {
+    type: 'all',
+    scripts: []
+  }
+  
+  if (validAfter) {
+    script.scripts.push({
+      type: 'after',
+      slot: validAfter
+    })
+  }
+  
+  if (validBefore) {
+    script.scripts.push({
+      type: 'before',
+      slot: validBefore
+    })
+  }
+  
+  return script
+}
+
+export function generatePolicyId(script: any): string {
+  return ''
+}
+
+export function truncateAddress(address: string, start = 8, end = 8): string {
+  if (address.length <= start + end) return address
+  return `${address.slice(0, start)}...${address.slice(-end)}`
+}
