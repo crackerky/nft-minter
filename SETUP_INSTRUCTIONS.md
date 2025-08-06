@@ -24,10 +24,10 @@
 
 ```bash
 # 現在の設定
-BLOCKFROST_IPFS_PROJECT_ID=mainnet40eAYIJ66MPnFvbs29L4REjWBahvtd44
+BLOCKFROST_IPFS_PROJECT_ID=ipfs5hgEaBwjiTAT8WBufZ6blgxXtqUMSa1x
 
-# IPFSプロジェクトID取得後
-BLOCKFROST_IPFS_PROJECT_ID=ipfs_YOUR_NEW_IPFS_PROJECT_ID_HERE
+# ✅ IPFS プロジェクトID設定完了！
+# APIテスト結果: 正常動作確認済み
 ```
 
 ### 3. アプリケーションの再起動
