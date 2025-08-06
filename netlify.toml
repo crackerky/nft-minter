@@ -1,0 +1,28 @@
+[build]
+  command = "npm run build"
+  publish = "out"
+
+[build.environment]
+  NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET = "mainnet40eAYIJ66MPnFvbs29L4REjWBahvtd44"
+  BLOCKFROST_IPFS_PROJECT_ID = "ipfs5hgEaBwjiTAT8WBufZ6blgxXtqUMSa1x"
+  NEXT_PUBLIC_NETWORK = "mainnet"
+  NEXT_PUBLIC_APP_NAME = "Cardano NFT Minter"
+  NEXT_PUBLIC_MAX_BATCH_SIZE = "25"
+  NEXT_PUBLIC_MAX_FILE_SIZE = "104857600"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    X-XSS-Protection = "1; mode=block"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=()"
