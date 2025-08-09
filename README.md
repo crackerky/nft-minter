@@ -28,6 +28,17 @@ npm install
 
 ### 2. 環境変数の設定
 
+**重要**: NFTの画像保存にはBlockfrost IPFS APIが必要です。
+
+#### Blockfrost APIキーの取得
+1. [Blockfrost.io](https://blockfrost.io)にアカウント作成
+2. 新しいプロジェクトを作成:
+   - **Cardano**: ネットワーク用（Mainnet/Preprod）
+   - **IPFS**: 画像保存用（必須）
+3. 各プロジェクトのAPIキーを取得
+
+#### 環境変数ファイルの作成
+
 `.env.local`ファイルを作成し、以下を設定:
 
 ```env

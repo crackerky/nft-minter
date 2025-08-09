@@ -18,6 +18,7 @@ import ImageUploader from './ImageUploader'
 import Tooltip from './Tooltip'
 import ErrorMessage from './ErrorMessage'
 import { NFTMintProgress } from './ProgressIndicator'
+import IPFSSetupGuide from './IPFSSetupGuide'
 import { formatAda } from '@/lib/utils'
 import { toast } from 'react-hot-toast'
 
@@ -59,6 +60,7 @@ export default function MintWizard() {
   })
   const [manualIPFS, setManualIPFS] = useState<string>('')
   const [newTrait, setNewTrait] = useState({ key: '', value: '' })
+  const [showIPFSGuide, setShowIPFSGuide] = useState(false)
 
   const handleInputChange = (field: keyof MintNFTData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -142,7 +144,15 @@ export default function MintWizard() {
       setManualIPFS('')
       setCurrentStep(0)
     } catch (error) {
-      toast.error(`ミントに失敗しました: ${error instanceof Error ? error.message : '不明なエラー'}`)
+      const errorMessage = error instanceof Error ? error.message : '不明なエラー'
+      
+      // IPFS設定エラーの場合はガイドを表示
+      if (errorMessage.includes('IPFS project ID not configured')) {
+        setShowIPFSGuide(true)
+        toast.error('IPFS設定が必要です。設定ガイドをご確認ください。')
+      } else {
+        toast.error(`ミントに失敗しました: ${errorMessage}`)
+      }
     }
   }
 
@@ -563,6 +573,11 @@ export default function MintWizard() {
           </button>
         </div>
       )}
+
+      <IPFSSetupGuide 
+        isVisible={showIPFSGuide}
+        onClose={() => setShowIPFSGuide(false)}
+      />
     </div>
   )
 }

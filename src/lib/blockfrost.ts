@@ -20,8 +20,13 @@ export interface IPFSUploadResponse {
 }
 
 export async function uploadToIPFS(file: File): Promise<IPFSUploadResponse> {
+  console.log('IPFS Upload - Environment check:', {
+    BLOCKFROST_IPFS_PROJECT_ID: BLOCKFROST_IPFS_PROJECT_ID ? 'Set' : 'Not set',
+    BLOCKFROST_IPFS_URL,
+  })
+  
   if (!BLOCKFROST_IPFS_PROJECT_ID) {
-    throw new Error('IPFS project ID not configured')
+    throw new Error('IPFS project ID not configured. Please set BLOCKFROST_IPFS_PROJECT_ID in your .env.local file.')
   }
 
   const formData = new FormData()
