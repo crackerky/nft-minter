@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { SUPPORTED_WALLETS } from '@/lib/constants'
+import { parseCardanoBalance } from '@/lib/utils'
 
 export interface WalletState {
   connected: boolean
@@ -61,7 +62,7 @@ export function useWallet() {
       const balance = await api.getBalance()
       
       const address = changeAddress
-      const balanceAda = (parseInt(balance, 16) / 1000000).toFixed(2)
+      const balanceAda = parseCardanoBalance(balance)
 
       setWallet({
         connected: true,
@@ -105,7 +106,7 @@ export function useWallet() {
 
     try {
       const balance = await wallet.api.getBalance()
-      const balanceAda = (parseInt(balance, 16) / 1000000).toFixed(2)
+      const balanceAda = parseCardanoBalance(balance)
       
       setWallet(prev => ({ ...prev, balance: balanceAda }))
     } catch (error) {

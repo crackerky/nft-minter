@@ -66,3 +66,50 @@ export function truncateAddress(address: string, start = 8, end = 8): string {
   if (address.length <= start + end) return address
   return `${address.slice(0, start)}...${address.slice(-end)}`
 }
+
+/**
+ * Cardanoのbalance値を安全にADAに変換する
+ * @param balance - ウォレットから取得したbalance値（通常は16進数文字列）
+ * @returns ADA単位の数値文字列
+ */
+export function parseCardanoBalance(balance: any): string {
+  try {
+    console.log('Parsing balance:', { balance, type: typeof balance })
+    
+    if (!balance) return '0.00'
+    
+    let balanceValue: number
+    
+    // balance値の型を確認して適切に処理
+    if (typeof balance === 'string') {
+      // 16進数文字列の場合
+      if (balance.startsWith('0x') || /^[0-9a-fA-F]+$/.test(balance)) {
+        balanceValue = parseInt(balance, 16)
+      } else {
+        // 10進数文字列の場合
+        balanceValue = parseInt(balance, 10)
+      }
+    } else if (typeof balance === 'number') {
+      balanceValue = balance
+    } else if (typeof balance === 'bigint') {
+      balanceValue = Number(balance)
+    } else {
+      console.warn('Unknown balance type:', typeof balance, balance)
+      return '0.00'
+    }
+    
+    // NaNやInfinityをチェック
+    if (isNaN(balanceValue) || !isFinite(balanceValue)) {
+      console.warn('Invalid balance value:', balance, 'parsed as:', balanceValue)
+      return '0.00'
+    }
+    
+    // lovelace から ADA に変換 (1 ADA = 1,000,000 lovelace)
+    const adaBalance = balanceValue / 1_000_000
+    
+    return adaBalance.toFixed(2)
+  } catch (error) {
+    console.error('Error parsing Cardano balance:', error, 'balance:', balance)
+    return '0.00'
+  }
+}
