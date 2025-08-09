@@ -82,6 +82,24 @@ export async function mintSingleNFT(
   
   lucid.selectWallet(walletApi)
 
+  // デバッグ情報を追加
+  console.log('Wallet API selected')
+  
+  try {
+    const address = await lucid.wallet.address()
+    console.log('Wallet address:', address)
+    
+    const utxos = await lucid.wallet.getUtxos()
+    console.log('UTXOs:', utxos.length, 'utxos found')
+    
+    if (utxos.length === 0) {
+      throw new Error('No UTXOs found in wallet. Please ensure your wallet has some ADA.')
+    }
+  } catch (error) {
+    console.error('Error getting wallet info:', error)
+    throw new Error('Failed to get wallet information. Please ensure your wallet is properly connected.')
+  }
+
   const currentSlot = await lucid.currentSlot()
   const validUntil = currentSlot + 10000
   
@@ -101,21 +119,39 @@ export async function mintSingleNFT(
   
   const nftMetadata = createNFTMetadata(policyId, fromText(assetName), metadata)
 
-  const tx = await lucid
-    .newTx()
-    .mintAssets(assets)
-    .validTo(validUntil)
-    .attachMintingPolicy(mintingPolicy)
-    .attachMetadata(CIP25_METADATA_LABEL, nftMetadata[CIP25_METADATA_LABEL])
-    .complete()
+  console.log('Building transaction...')
+  try {
+    const tx = await lucid
+      .newTx()
+      .mintAssets(assets)
+      .validTo(validUntil)
+      .attachMintingPolicy(mintingPolicy)
+      .attachMetadata(CIP25_METADATA_LABEL, nftMetadata[CIP25_METADATA_LABEL])
+      .complete()
+    
+    console.log('Transaction built successfully, fee:', tx.fee)
+    
+    const signedTx = await tx.sign().complete()
+    const txHash = await signedTx.submit()
 
-  const signedTx = await tx.sign().complete()
-  const txHash = await signedTx.submit()
-
-  return {
-    txHash,
-    policyId,
-    assetNames: [assetName]
+    return {
+      txHash,
+      policyId,
+      assetNames: [assetName]
+    }
+  } catch (error) {
+    console.error('Detailed mint error:', error)
+    if (error instanceof Error) {
+      if (error.message.includes('Cannot convert undefined to a BigInt')) {
+        throw new Error('ウォレットの残高情報が取得できません。ウォレットが正しく接続されているか、十分なADAがあるか確認してください。')
+      } else if (error.message.includes('UTxO Balance Insufficient')) {
+        throw new Error('ADAの残高が不足しています。手数料とミント費用をカバーするのに十分なADAが必要です。')
+      } else if (error.message.includes('slot')) {
+        throw new Error('タイムスロットエラー: ネットワークとの同期に問題があります。少し待ってから再試行してください。')
+      }
+      throw new Error(`ミント処理でエラーが発生しました: ${error.message}`)
+    }
+    throw error
   }
 }
 
