@@ -34,8 +34,8 @@ export async function uploadToIPFS(file: File, ipfsApiKey?: string): Promise<IPF
   }
 
   // APIキーの形式チェック
-  if (!apiKey.startsWith('ipfs_')) {
-    throw new Error('Invalid IPFS API key format. The key should start with "ipfs_"')
+  if (!apiKey.startsWith('ipfs')) {
+    throw new Error('Invalid IPFS API key format. The key should start with "ipfs"')
   }
 
   const formData = new FormData()

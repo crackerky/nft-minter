@@ -17,7 +17,7 @@ export default function IPFSKeyInput({
   onChange, 
   onSave, 
   error, 
-  placeholder = "ipfs_YOUR_API_KEY" 
+  placeholder = "ipfsYOUR_API_KEY" 
 }: IPFSKeyInputProps) {
   const [showKey, setShowKey] = useState(false)
   const [rememberKey, setRememberKey] = useState(false)
@@ -28,7 +28,7 @@ export default function IPFSKeyInput({
     }
   }
 
-  const isValidKey = value.startsWith('ipfs_') && value.length > 10
+  const isValidKey = value.startsWith('ipfs') && value.length > 10
 
   return (
     <div className="space-y-4">
@@ -58,7 +58,7 @@ export default function IPFSKeyInput({
           <label className="text-sm font-medium text-gray-700">
             IPFS APIキー *
           </label>
-          <Tooltip content="Blockfrost.ioで取得したIPFS APIキーを入力してください。'ipfs_'で始まる文字列です。" />
+          <Tooltip content="Blockfrost.ioで取得したIPFS APIキーを入力してください。'ipfs'で始まる文字列です。" />
         </div>
         
         <div className="relative">
@@ -133,7 +133,7 @@ export default function IPFSKeyInput({
           <li>1. <a href="https://blockfrost.io" target="_blank" rel="noopener noreferrer" className="underline">Blockfrost.io</a>にアカウント作成</li>
           <li>2. ダッシュボードで「Add new project」をクリック</li>
           <li>3. 「IPFS」を選択してプロジェクトを作成</li>
-          <li>4. 作成されたAPIキーをコピー（ipfs_から始まる文字列）</li>
+          <li>4. 作成されたAPIキーをコピー（ipfsから始まる文字列）</li>
         </ol>
       </div>
 

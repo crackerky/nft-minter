@@ -426,7 +426,7 @@ export default function MintWizard() {
               <IPFSKeyInput
                 value={ipfsApiKey}
                 onChange={setIpfsApiKey}
-                placeholder="ipfs_YOUR_BLOCKFROST_API_KEY"
+                placeholder="ipfsYOUR_BLOCKFROST_API_KEY"
               />
             </div>
 
