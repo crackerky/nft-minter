@@ -108,6 +108,14 @@ export function useWallet() {
           }
         } else {
           console.log('No UTXOs found in wallet')
+          // UTXOが見つからない場合、ウォレットAPIから直接試行
+          try {
+            const directBalance = await api.getBalance()
+            console.log('Direct balance attempt:', directBalance)
+            balanceAda = parseCardanoBalance(directBalance)
+          } catch (directError) {
+            console.warn('Direct balance fetch also failed:', directError)
+          }
         }
       } catch (error) {
         console.warn('Failed to get balance via Lucid, falling back to wallet API:', error)
@@ -200,6 +208,16 @@ export function useWallet() {
             const adaAmount = Number(totalLovelace) / 1_000_000
             balanceAda = adaAmount.toFixed(2)
             console.log('Refreshed ADA balance:', balanceAda)
+          }
+        } else {
+          console.log('No UTXOs found during refresh')
+          // UTXOが見つからない場合、ウォレットAPIから直接試行
+          try {
+            const directBalance = await wallet.api.getBalance()
+            console.log('Direct balance refresh attempt:', directBalance)
+            balanceAda = parseCardanoBalance(directBalance)
+          } catch (directError) {
+            console.warn('Direct balance refresh also failed:', directError)
           }
         }
       } catch (error) {

@@ -107,41 +107,8 @@ function parseLovelaceValue(value: any): number | null {
 }
 
 /**
- * CBORデータからADA残高を解析（サーバーサイドのみ）
- * @param cborHex - CBOR形式の16進数文字列
- * @returns ADA単位の数値文字列
- */
-function parseCBORBalance(cborHex: string): string {
-  try {
-    // Node.js環境でのみCBORを使用
-    if (typeof window === 'undefined') {
-      const cbor = require('cbor')
-      const decoded = cbor.decode(Buffer.from(cborHex, 'hex'))
-      console.log('CBOR decoded:', decoded)
-      
-      // デコード結果から数値を抽出
-      if (typeof decoded === 'number') {
-        return (decoded / 1_000_000).toFixed(2)
-      } else if (Array.isArray(decoded) && decoded.length > 0) {
-        const firstValue = parseLovelaceValue(decoded[0])
-        if (firstValue !== null) {
-          return (firstValue / 1_000_000).toFixed(2)
-        }
-      }
-    }
-    
-    // ブラウザ環境では安全な処理として0を返す
-    console.warn('CBOR parsing not available in browser, returning 0.00')
-    return '0.00'
-  } catch (error) {
-    console.error('CBOR parsing failed:', error)
-    return '0.00'
-  }
-}
-
-/**
  * Cardanoのbalance値を安全にADAに変換する
- * CBOR形式、Lucid Value型、単純な数値すべてに対応
+ * Lucid Value型、単純な数値に対応（CBOR解析は回避）
  * @param balance - ウォレットから取得したbalance値
  * @returns ADA単位の数値文字列
  */
@@ -151,16 +118,11 @@ export function parseCardanoBalance(balance: any): string {
     
     if (!balance) return '0.00'
     
-    // CBOR hex文字列の場合、CBORライブラリでデコードを試行
-    if (typeof balance === 'string' && balance.length > 20 && /^[0-9a-fA-F]+$/.test(balance)) {
-      console.log('Attempting CBOR decode for hex string:', balance.slice(0, 20) + '...')
-      try {
-        return parseCBORBalance(balance)
-      } catch (cborError) {
-        console.warn('CBOR decode failed:', cborError)
-        // CBORデコードに失敗した場合は0を返す
-        return '0.00'
-      }
+    // CBOR hex文字列の場合、直接解析を避けて0を返す
+    // 代わりにLucid-CardanoのUTXO解析に任せる
+    if (typeof balance === 'string' && balance.length > 50 && /^[0-9a-fA-F]+$/.test(balance)) {
+      console.warn('CBOR balance data detected, skipping direct parsing. Will use UTxO-based calculation instead.')
+      return '0.00'
     }
     
     // Lucid-Cardanoから取得されるValue型オブジェクトの場合
