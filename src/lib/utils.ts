@@ -69,7 +69,7 @@ export function truncateAddress(address: string, start = 8, end = 8): string {
 
 /**
  * Cardanoのbalance値を安全にADAに変換する
- * @param balance - ウォレットから取得したbalance値（通常は16進数文字列）
+ * @param balance - ウォレットから取得したbalance値（CBOR形式やオブジェクト形式）
  * @returns ADA単位の数値文字列
  */
 export function parseCardanoBalance(balance: any): string {
@@ -78,23 +78,53 @@ export function parseCardanoBalance(balance: any): string {
     
     if (!balance) return '0.00'
     
-    let balanceValue: number
-    
-    // balance値の型を確認して適切に処理
-    if (typeof balance === 'string') {
-      // 16進数文字列の場合
-      if (balance.startsWith('0x') || /^[0-9a-fA-F]+$/.test(balance)) {
-        balanceValue = parseInt(balance, 16)
-      } else {
-        // 10進数文字列の場合
-        balanceValue = parseInt(balance, 10)
+    // Lucid-Cardanoから取得されるValue型の場合
+    if (typeof balance === 'object' && balance !== null) {
+      // Value型オブジェクトの場合、lovelaceキーを探す
+      if (typeof balance.lovelace !== 'undefined') {
+        const lovelace = Number(balance.lovelace)
+        if (isFinite(lovelace) && !isNaN(lovelace)) {
+          return (lovelace / 1_000_000).toFixed(2)
+        }
       }
+      
+      // "" キー（空文字列キー）でlovelaceが格納される場合がある
+      if (typeof balance[""] !== 'undefined') {
+        const lovelace = Number(balance[""])
+        if (isFinite(lovelace) && !isNaN(lovelace)) {
+          return (lovelace / 1_000_000).toFixed(2)
+        }
+      }
+      
+      // 最初のキーの値を試す（通常ADAのlovelace値）
+      const keys = Object.keys(balance)
+      if (keys.length > 0) {
+        const firstValue = balance[keys[0]]
+        if (typeof firstValue === 'string' || typeof firstValue === 'number' || typeof firstValue === 'bigint') {
+          const lovelace = Number(firstValue)
+          if (isFinite(lovelace) && !isNaN(lovelace)) {
+            return (lovelace / 1_000_000).toFixed(2)
+          }
+        }
+      }
+    }
+    
+    // CBOR hex文字列の場合、そのまま処理しない（複雑すぎるため）
+    if (typeof balance === 'string' && balance.length > 50 && /^[0-9a-fA-F]+$/.test(balance)) {
+      console.warn('CBOR balance data detected, cannot parse directly:', balance.slice(0, 20) + '...')
+      return '0.00'
+    }
+    
+    // 単純な数値の場合
+    let balanceValue: number
+    if (typeof balance === 'string') {
+      balanceValue = parseInt(balance, 10)
     } else if (typeof balance === 'number') {
       balanceValue = balance
     } else if (typeof balance === 'bigint') {
       balanceValue = Number(balance)
     } else {
-      console.warn('Unknown balance type:', typeof balance, balance)
+      console.warn('Unknown balance type:', typeof balance)
       return '0.00'
     }
     
