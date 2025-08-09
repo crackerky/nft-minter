@@ -68,8 +68,81 @@ export function truncateAddress(address: string, start = 8, end = 8): string {
 }
 
 /**
+ * 様々な形式のlovelace値を安全に数値に変換
+ * @param value - lovelace値（string, number, bigint等）
+ * @returns 数値のlovelace値またはnull
+ */
+function parseLovelaceValue(value: any): number | null {
+  try {
+    if (value == null || value === undefined) return null
+    
+    let numValue: number
+    
+    if (typeof value === 'string') {
+      // 16進数の場合
+      if (value.startsWith('0x') || /^[0-9a-fA-F]+$/.test(value)) {
+        numValue = parseInt(value, 16)
+      } else {
+        // 10進数の場合
+        numValue = parseInt(value, 10)
+      }
+    } else if (typeof value === 'number') {
+      numValue = value
+    } else if (typeof value === 'bigint') {
+      numValue = Number(value)
+    } else {
+      return null
+    }
+    
+    // 有限数かチェック
+    if (isNaN(numValue) || !isFinite(numValue)) {
+      return null
+    }
+    
+    return numValue
+  } catch (error) {
+    console.error('Error parsing lovelace value:', error, value)
+    return null
+  }
+}
+
+/**
+ * CBORデータからADA残高を解析（サーバーサイドのみ）
+ * @param cborHex - CBOR形式の16進数文字列
+ * @returns ADA単位の数値文字列
+ */
+function parseCBORBalance(cborHex: string): string {
+  try {
+    // Node.js環境でのみCBORを使用
+    if (typeof window === 'undefined') {
+      const cbor = require('cbor')
+      const decoded = cbor.decode(Buffer.from(cborHex, 'hex'))
+      console.log('CBOR decoded:', decoded)
+      
+      // デコード結果から数値を抽出
+      if (typeof decoded === 'number') {
+        return (decoded / 1_000_000).toFixed(2)
+      } else if (Array.isArray(decoded) && decoded.length > 0) {
+        const firstValue = parseLovelaceValue(decoded[0])
+        if (firstValue !== null) {
+          return (firstValue / 1_000_000).toFixed(2)
+        }
+      }
+    }
+    
+    // ブラウザ環境では安全な処理として0を返す
+    console.warn('CBOR parsing not available in browser, returning 0.00')
+    return '0.00'
+  } catch (error) {
+    console.error('CBOR parsing failed:', error)
+    return '0.00'
+  }
+}
+
+/**
  * Cardanoのbalance値を安全にADAに変換する
- * @param balance - ウォレットから取得したbalance値（CBOR形式やオブジェクト形式）
+ * CBOR形式、Lucid Value型、単純な数値すべてに対応
+ * @param balance - ウォレットから取得したbalance値
  * @returns ADA単位の数値文字列
  */
 export function parseCardanoBalance(balance: any): string {
@@ -78,20 +151,32 @@ export function parseCardanoBalance(balance: any): string {
     
     if (!balance) return '0.00'
     
-    // Lucid-Cardanoから取得されるValue型の場合
+    // CBOR hex文字列の場合、CBORライブラリでデコードを試行
+    if (typeof balance === 'string' && balance.length > 20 && /^[0-9a-fA-F]+$/.test(balance)) {
+      console.log('Attempting CBOR decode for hex string:', balance.slice(0, 20) + '...')
+      try {
+        return parseCBORBalance(balance)
+      } catch (cborError) {
+        console.warn('CBOR decode failed:', cborError)
+        // CBORデコードに失敗した場合は0を返す
+        return '0.00'
+      }
+    }
+    
+    // Lucid-Cardanoから取得されるValue型オブジェクトの場合
     if (typeof balance === 'object' && balance !== null) {
-      // Value型オブジェクトの場合、lovelaceキーを探す
+      // lovelaceキーを探す
       if (typeof balance.lovelace !== 'undefined') {
-        const lovelace = Number(balance.lovelace)
-        if (isFinite(lovelace) && !isNaN(lovelace)) {
+        const lovelace = parseLovelaceValue(balance.lovelace)
+        if (lovelace !== null) {
           return (lovelace / 1_000_000).toFixed(2)
         }
       }
       
-      // "" キー（空文字列キー）でlovelaceが格納される場合がある
+      // "" キー（空文字列キー）でlovelaceが格納される場合
       if (typeof balance[""] !== 'undefined') {
-        const lovelace = Number(balance[""])
-        if (isFinite(lovelace) && !isNaN(lovelace)) {
+        const lovelace = parseLovelaceValue(balance[""])
+        if (lovelace !== null) {
           return (lovelace / 1_000_000).toFixed(2)
         }
       }
@@ -100,44 +185,21 @@ export function parseCardanoBalance(balance: any): string {
       const keys = Object.keys(balance)
       if (keys.length > 0) {
         const firstValue = balance[keys[0]]
-        if (typeof firstValue === 'string' || typeof firstValue === 'number' || typeof firstValue === 'bigint') {
-          const lovelace = Number(firstValue)
-          if (isFinite(lovelace) && !isNaN(lovelace)) {
-            return (lovelace / 1_000_000).toFixed(2)
-          }
+        const lovelace = parseLovelaceValue(firstValue)
+        if (lovelace !== null) {
+          return (lovelace / 1_000_000).toFixed(2)
         }
       }
     }
     
-    // CBOR hex文字列の場合、そのまま処理しない（複雑すぎるため）
-    if (typeof balance === 'string' && balance.length > 50 && /^[0-9a-fA-F]+$/.test(balance)) {
-      console.warn('CBOR balance data detected, cannot parse directly:', balance.slice(0, 20) + '...')
-      return '0.00'
-    }
-    
     // 単純な数値の場合
-    let balanceValue: number
-    if (typeof balance === 'string') {
-      balanceValue = parseInt(balance, 10)
-    } else if (typeof balance === 'number') {
-      balanceValue = balance
-    } else if (typeof balance === 'bigint') {
-      balanceValue = Number(balance)
-    } else {
-      console.warn('Unknown balance type:', typeof balance)
-      return '0.00'
+    const lovelace = parseLovelaceValue(balance)
+    if (lovelace !== null) {
+      return (lovelace / 1_000_000).toFixed(2)
     }
     
-    // NaNやInfinityをチェック
-    if (isNaN(balanceValue) || !isFinite(balanceValue)) {
-      console.warn('Invalid balance value:', balance, 'parsed as:', balanceValue)
-      return '0.00'
-    }
-    
-    // lovelace から ADA に変換 (1 ADA = 1,000,000 lovelace)
-    const adaBalance = balanceValue / 1_000_000
-    
-    return adaBalance.toFixed(2)
+    console.warn('Unable to parse balance, returning 0.00')
+    return '0.00'
   } catch (error) {
     console.error('Error parsing Cardano balance:', error, 'balance:', balance)
     return '0.00'

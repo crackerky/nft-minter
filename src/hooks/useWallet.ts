@@ -68,24 +68,54 @@ export function useWallet() {
         const lucid = await initLucid()
         lucid.selectWallet(api)
         
+        console.log('Getting UTXOs from Lucid wallet...')
         const utxos = await lucid.wallet.getUtxos()
+        console.log('UTXOs received:', utxos.length, 'utxos')
+        
         if (utxos && utxos.length > 0) {
           // UTXOsから総ADA残高を計算
           const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
+            console.log('Processing UTXO:', { assets: utxo.assets })
             const assets = utxo.assets
-            // "" (空文字列)キーがADA(lovelace)を表す
-            const lovelace = assets[""] || assets.lovelace || 0n
-            return sum + BigInt(lovelace)
+            
+            // Lucid-Cardanoでは空文字列キーがlovelaceを表す
+            let lovelace: bigint = 0n
+            if (assets && assets[""]) {
+              try {
+                lovelace = BigInt(assets[""])
+                console.log('Found lovelace in empty key:', lovelace.toString())
+              } catch (e) {
+                console.warn('Error converting lovelace to BigInt:', assets[""], e)
+              }
+            } else if (assets && assets.lovelace) {
+              try {
+                lovelace = BigInt(assets.lovelace)
+                console.log('Found lovelace in lovelace key:', lovelace.toString())
+              } catch (e) {
+                console.warn('Error converting lovelace to BigInt:', assets.lovelace, e)
+              }
+            }
+            
+            return sum + lovelace
           }, 0n)
           
-          const adaAmount = Number(totalLovelace) / 1_000_000
-          balanceAda = adaAmount.toFixed(2)
+          console.log('Total lovelace calculated:', totalLovelace.toString())
+          
+          if (totalLovelace > 0n) {
+            const adaAmount = Number(totalLovelace) / 1_000_000
+            balanceAda = adaAmount.toFixed(2)
+            console.log('Final ADA balance:', balanceAda)
+          }
+        } else {
+          console.log('No UTXOs found in wallet')
         }
       } catch (error) {
         console.warn('Failed to get balance via Lucid, falling back to wallet API:', error)
         try {
           const balance = await api.getBalance()
+          console.log('Fallback: Raw balance from wallet API:', balance)
           balanceAda = parseCardanoBalance(balance)
+          console.log('Fallback: Parsed balance:', balanceAda)
         } catch (fallbackError) {
           console.error('Both balance methods failed:', fallbackError)
           balanceAda = '0.00'
@@ -140,21 +170,49 @@ export function useWallet() {
         const lucid = await initLucid()
         lucid.selectWallet(wallet.api)
         
+        console.log('Refreshing UTXOs from Lucid wallet...')
         const utxos = await lucid.wallet.getUtxos()
+        console.log('UTXOs received for refresh:', utxos.length, 'utxos')
+        
         if (utxos && utxos.length > 0) {
           const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
             const assets = utxo.assets
-            const lovelace = assets[""] || assets.lovelace || 0n
-            return sum + BigInt(lovelace)
+            let lovelace: bigint = 0n
+            
+            if (assets && assets[""]) {
+              try {
+                lovelace = BigInt(assets[""])
+              } catch (e) {
+                console.warn('Error converting lovelace to BigInt during refresh:', assets[""], e)
+              }
+            } else if (assets && assets.lovelace) {
+              try {
+                lovelace = BigInt(assets.lovelace)
+              } catch (e) {
+                console.warn('Error converting lovelace to BigInt during refresh:', assets.lovelace, e)
+              }
+            }
+            
+            return sum + lovelace
           }, 0n)
           
-          const adaAmount = Number(totalLovelace) / 1_000_000
-          balanceAda = adaAmount.toFixed(2)
+          if (totalLovelace > 0n) {
+            const adaAmount = Number(totalLovelace) / 1_000_000
+            balanceAda = adaAmount.toFixed(2)
+            console.log('Refreshed ADA balance:', balanceAda)
+          }
         }
       } catch (error) {
         console.warn('Failed to refresh balance via Lucid, falling back to wallet API:', error)
-        const balance = await wallet.api.getBalance()
-        balanceAda = parseCardanoBalance(balance)
+        try {
+          const balance = await wallet.api.getBalance()
+          console.log('Refresh fallback: Raw balance from wallet API:', balance)
+          balanceAda = parseCardanoBalance(balance)
+          console.log('Refresh fallback: Parsed balance:', balanceAda)
+        } catch (fallbackError) {
+          console.error('Both refresh balance methods failed:', fallbackError)
+          balanceAda = '0.00'
+        }
       }
       
       setWallet(prev => ({ ...prev, balance: balanceAda }))

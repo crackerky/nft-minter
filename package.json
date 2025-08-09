@@ -17,6 +17,7 @@
     "@types/formidable": "^3.4.5",
     "@types/uuid": "^10.0.0",
     "axios": "^1.11.0",
+    "cbor": "^10.0.3",
     "clsx": "^2.1.1",
     "formidable": "^3.5.4",
     "lucid-cardano": "^0.10.11",
