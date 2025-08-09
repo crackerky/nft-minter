@@ -1,7 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronRight, ChevronLeft, Check, Upload, FileText, Tags, CreditCard, Sparkles, CheckCircle } from 'lucide-react'
+import { 
+  ChevronRightIcon, 
+  ChevronLeftIcon, 
+  CheckIcon, 
+  ArrowUpTrayIcon, 
+  DocumentTextIcon, 
+  TagIcon, 
+  CreditCardIcon, 
+  SparklesIcon, 
+  CheckCircleIcon 
+} from '@heroicons/react/24/outline'
 import { useWallet } from '@/hooks/useWallet'
 import { useMint, MintNFTData } from '@/hooks/useMint'
 import ImageUploader from './ImageUploader'
@@ -16,25 +26,25 @@ const WIZARD_STEPS = [
     id: 'image',
     title: '画像をアップロード',
     description: 'NFTにしたい画像を選択してください',
-    icon: <Upload className="w-5 h-5" />
+    icon: <ArrowUpTrayIcon className="w-5 h-5" />
   },
   {
     id: 'info',
     title: 'NFT情報',
     description: '名前と説明を入力してください',
-    icon: <FileText className="w-5 h-5" />
+    icon: <DocumentTextIcon className="w-5 h-5" />
   },
   {
     id: 'traits',
     title: '特性（任意）',
     description: 'NFTの特徴を追加できます',
-    icon: <Tags className="w-5 h-5" />
+    icon: <TagIcon className="w-5 h-5" />
   },
   {
     id: 'review',
     title: '確認・ミント',
     description: '内容を確認してミントしてください',
-    icon: <Sparkles className="w-5 h-5" />
+    icon: <SparklesIcon className="w-5 h-5" />
   }
 ]
 
@@ -180,7 +190,7 @@ export default function MintWizard() {
         return (
           <div className="space-y-6">
             <div className="text-center mb-6">
-              <Upload className="w-16 h-16 text-blue-600 mx-auto mb-4" />
+              <ArrowUpTrayIcon className="w-16 h-16 text-blue-600 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-gray-900">画像をアップロードしてください</h3>
               <p className="text-gray-600 mt-2">
                 JPG、PNG、GIF形式がサポートされています（最大10MB）
@@ -207,7 +217,7 @@ export default function MintWizard() {
         return (
           <div className="space-y-6">
             <div className="text-center mb-6">
-              <FileText className="w-16 h-16 text-blue-600 mx-auto mb-4" />
+              <DocumentTextIcon className="w-16 h-16 text-blue-600 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-gray-900">NFTの基本情報</h3>
               <p className="text-gray-600 mt-2">
                 名前と説明を入力してNFTを特別なものにしましょう
@@ -267,7 +277,7 @@ export default function MintWizard() {
         return (
           <div className="space-y-6">
             <div className="text-center mb-6">
-              <Tags className="w-16 h-16 text-blue-600 mx-auto mb-4" />
+              <TagIcon className="w-16 h-16 text-blue-600 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-gray-900">特性を追加（任意）</h3>
               <p className="text-gray-600 mt-2">
                 NFTの特徴や属性を追加して、より詳細に説明できます
@@ -341,7 +351,7 @@ export default function MintWizard() {
         return (
           <div className="space-y-6">
             <div className="text-center mb-6">
-              <Sparkles className="w-16 h-16 text-blue-600 mx-auto mb-4" />
+              <SparklesIcon className="w-16 h-16 text-blue-600 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-gray-900">最終確認</h3>
               <p className="text-gray-600 mt-2">
                 以下の内容でNFTをミントします
@@ -447,7 +457,7 @@ export default function MintWizard() {
             {state.result && (
               <div className="bg-green-50 border border-green-200 rounded-md p-4 animate-fade-in">
                 <div className="flex items-start gap-3">
-                  <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                  <CheckCircleIcon className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
                   <div>
                     <p className="text-green-800 font-medium">
                       🎉 NFTが正常にミントされました！
@@ -500,7 +510,7 @@ export default function MintWizard() {
                 onClick={() => goToStep(index)}
               >
                 {index < currentStep ? (
-                  <Check className="w-4 h-4" />
+                  <CheckIcon className="w-4 h-4" />
                 ) : (
                   <span className="text-sm font-medium">{index + 1}</span>
                 )}
@@ -539,7 +549,7 @@ export default function MintWizard() {
             disabled={!canGoPrev}
             className="flex items-center gap-1 px-4 py-2 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeftIcon className="w-4 h-4" />
             前へ
           </button>
           
@@ -549,7 +559,7 @@ export default function MintWizard() {
             className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             次へ
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRightIcon className="w-4 h-4" />
           </button>
         </div>
       )}

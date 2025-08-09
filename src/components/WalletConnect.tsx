@@ -5,7 +5,15 @@ import { useWallet } from '@/hooks/useWallet'
 import { truncateAddress } from '@/lib/utils'
 import { toast } from 'react-hot-toast'
 import Tooltip from './Tooltip'
-import { Wallet, RefreshCw, Copy, ExternalLink, AlertCircle, CheckCircle, ChevronRight } from 'lucide-react'
+import { 
+  WalletIcon, 
+  ArrowPathIcon, 
+  ClipboardIcon, 
+  ArrowTopRightOnSquareIcon, 
+  ExclamationCircleIcon, 
+  CheckCircleIcon, 
+  ChevronRightIcon 
+} from '@heroicons/react/24/outline'
 
 export default function WalletConnect() {
   const { wallet, availableWallets, connectWallet, disconnectWallet, refreshBalance } = useWallet()
@@ -49,7 +57,7 @@ export default function WalletConnect() {
       <div className="bg-white rounded-lg shadow-md p-6 animate-fade-in">
         <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-green-600" />
+            <CheckCircleIcon className="w-5 h-5 text-green-600" />
             <h3 className="text-lg font-semibold text-gray-900">ウォレット接続済み</h3>
           </div>
           <button
@@ -65,7 +73,7 @@ export default function WalletConnect() {
             <div className="flex items-center gap-2 mb-1">
               <span className="text-sm text-gray-500">ウォレット:</span>
               <Tooltip content="現在接続されているCardanoウォレットです">
-                <Wallet className="w-4 h-4 text-gray-400" />
+                <WalletIcon className="w-4 h-4 text-gray-400" />
               </Tooltip>
             </div>
             <p className="font-medium">{formatWalletName(wallet.walletName!)}</p>
@@ -75,7 +83,7 @@ export default function WalletConnect() {
             <div className="flex items-center gap-2 mb-1">
               <span className="text-sm text-gray-500">アドレス:</span>
               <Tooltip content="あなたのCardanoウォレットアドレスです。NFTはこのアドレスに送られます">
-                <AlertCircle className="w-4 h-4 text-gray-400" />
+                <ExclamationCircleIcon className="w-4 h-4 text-gray-400" />
               </Tooltip>
             </div>
             <div className="flex items-center gap-2">
@@ -87,7 +95,7 @@ export default function WalletConnect() {
                 className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
                 title="アドレスをコピー"
               >
-                {copied ? <CheckCircle className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
+                {copied ? <CheckCircleIcon className="w-4 h-4 text-green-600" /> : <ClipboardIcon className="w-4 h-4" />}
               </button>
             </div>
           </div>
@@ -97,7 +105,7 @@ export default function WalletConnect() {
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-500">残高:</span>
                 <Tooltip content="ウォレット内のADA残高です。NFTミントには少額のADAが必要です">
-                  <AlertCircle className="w-4 h-4 text-gray-400" />
+                  <ExclamationCircleIcon className="w-4 h-4 text-gray-400" />
                 </Tooltip>
               </div>
               <button
@@ -105,7 +113,7 @@ export default function WalletConnect() {
                 className="p-1 text-blue-600 hover:text-blue-800 transition-colors"
                 title="残高を更新"
               >
-                <RefreshCw className="w-4 h-4" />
+                <ArrowPathIcon className="w-4 h-4" />
               </button>
             </div>
             <p className="font-medium text-lg text-green-600">{wallet.balance} ADA</p>
@@ -113,7 +121,7 @@ export default function WalletConnect() {
 
           {parseFloat(wallet.balance) < 5 && (
             <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 flex items-start gap-2">
-              <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <ExclamationCircleIcon className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
               <div>
                 <p className="text-yellow-800 text-sm font-medium">残高が少なくなっています</p>
                 <p className="text-yellow-700 text-xs mt-1">
@@ -131,10 +139,10 @@ export default function WalletConnect() {
     <>
       <div className="bg-white rounded-lg shadow-md p-6 animate-fade-in">
         <div className="flex items-center gap-2 mb-4">
-          <Wallet className="w-5 h-5 text-gray-600" />
+          <WalletIcon className="w-5 h-5 text-gray-600" />
           <h3 className="text-lg font-semibold text-gray-900">ウォレットを接続</h3>
           <Tooltip content="CardanoウォレットはNFTを保管し、取引を承認するために必要です">
-            <AlertCircle className="w-4 h-4 text-gray-400" />
+            <ExclamationCircleIcon className="w-4 h-4 text-gray-400" />
           </Tooltip>
         </div>
         
@@ -160,12 +168,12 @@ export default function WalletConnect() {
         >
           {wallet.connecting ? (
             <div className="flex items-center justify-center gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin" />
+              <ArrowPathIcon className="w-4 h-4 animate-spin" />
               接続中...
             </div>
           ) : (
             <div className="flex items-center justify-center gap-2">
-              <Wallet className="w-4 h-4" />
+              <WalletIcon className="w-4 h-4" />
               ウォレットを接続
             </div>
           )}
@@ -173,7 +181,7 @@ export default function WalletConnect() {
         
         {availableWallets.length === 0 && (
           <div className="bg-red-50 border border-red-200 rounded-md p-3 mt-3 flex items-start gap-2">
-            <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <ExclamationCircleIcon className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-red-800 text-sm font-medium">対応ウォレットが見つかりません</p>
               <p className="text-red-700 text-xs mt-1">
@@ -187,7 +195,7 @@ export default function WalletConnect() {
                   className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
                 >
                   Namiをダウンロード
-                  <ExternalLink className="w-3 h-3" />
+                  <ArrowTopRightOnSquareIcon className="w-3 h-3" />
                 </a>
               </div>
             </div>
@@ -200,7 +208,7 @@ export default function WalletConnect() {
           <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4 animate-slide-in-up">
             <div className="flex justify-between items-center mb-4">
               <div className="flex items-center gap-2">
-                <Wallet className="w-5 h-5 text-gray-600" />
+                <WalletIcon className="w-5 h-5 text-gray-600" />
                 <h3 className="text-lg font-semibold">ウォレットを選択</h3>
               </div>
               <button
@@ -235,7 +243,7 @@ export default function WalletConnect() {
                         {!['nami', 'eternl', 'yoroi', 'flint'].includes(walletName) && `${formatWalletName(walletName)}ウォレット`}
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
+                    <ChevronRightIcon className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
                   </div>
                 </button>
               ))}

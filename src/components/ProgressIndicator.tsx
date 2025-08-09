@@ -1,6 +1,12 @@
 'use client'
 
-import { CheckCircle, Upload, Loader2, FileText, Send } from 'lucide-react'
+import { 
+  CheckCircleIcon, 
+  ArrowUpTrayIcon, 
+  ArrowPathIcon, 
+  DocumentTextIcon, 
+  PaperAirplaneIcon 
+} from '@heroicons/react/24/outline'
 
 interface ProgressStep {
   id: string
@@ -18,13 +24,13 @@ interface ProgressIndicatorProps {
 export default function ProgressIndicator({ steps, currentStep }: ProgressIndicatorProps) {
   const getStepIcon = (step: ProgressStep) => {
     if (step.status === 'completed') {
-      return <CheckCircle className="w-5 h-5 text-green-600" />
+      return <CheckCircleIcon className="w-5 h-5 text-green-600" />
     }
     
     if (step.status === 'active') {
       return (
         <div className="w-5 h-5 border-2 border-blue-600 rounded-full flex items-center justify-center animate-pulse-glow">
-          <Loader2 className="w-3 h-3 text-blue-600 animate-spin" />
+          <ArrowPathIcon className="w-3 h-3 text-blue-600 animate-spin" />
         </div>
       )
     }
@@ -110,7 +116,7 @@ export default function ProgressIndicator({ steps, currentStep }: ProgressIndica
                   </h4>
                   {step.status === 'active' && (
                     <div className="flex items-center gap-1 text-sm text-blue-600">
-                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <ArrowPathIcon className="w-3 h-3 animate-spin" />
                       処理中
                     </div>
                   )}
@@ -169,7 +175,7 @@ export function NFTMintProgress({
       title: '入力内容を確認',
       description: 'NFTの情報と画像を検証しています',
       status: completed || minting || uploading ? 'completed' : 'active',
-      icon: <FileText className="w-5 h-5" />
+      icon: <DocumentTextIcon className="w-5 h-5" />
     },
     {
       id: 'upload',
@@ -178,7 +184,7 @@ export function NFTMintProgress({
       status: error ? 'error' : 
              completed || minting ? 'completed' : 
              uploading ? 'active' : 'pending',
-      icon: <Upload className="w-5 h-5" />
+      icon: <ArrowUpTrayIcon className="w-5 h-5" />
     },
     {
       id: 'mint',
@@ -187,7 +193,7 @@ export function NFTMintProgress({
       status: error ? 'error' : 
              completed ? 'completed' : 
              minting ? 'active' : 'pending',
-      icon: <Send className="w-5 h-5" />
+      icon: <PaperAirplaneIcon className="w-5 h-5" />
     }
   ]
 

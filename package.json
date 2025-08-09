@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@blockfrost/blockfrost-js": "^6.0.0",
+    "@heroicons/react": "^2.2.0",
     "@meshsdk/core": "^1.9.0-beta.69",
     "@meshsdk/react": "^1.9.0-beta.69",
     "@types/formidable": "^3.4.5",
@@ -19,7 +20,6 @@
     "clsx": "^2.1.1",
     "formidable": "^3.5.4",
     "lucid-cardano": "^0.10.11",
-    "lucide-react": "^0.539.0",
     "next": "15.4.5",
     "react": "19.1.0",
     "react-dom": "19.1.0",

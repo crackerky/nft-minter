@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertCircle, XCircle, RefreshCw } from 'lucide-react'
+import { ExclamationCircleIcon, XCircleIcon, ArrowPathIcon } from '@heroicons/react/24/outline'
 
 interface ErrorMessageProps {
   error: string
@@ -75,13 +75,13 @@ export default function ErrorMessage({
   const getIcon = () => {
     switch (type) {
       case 'error':
-        return <XCircle className="w-5 h-5 text-red-600" />
+        return <XCircleIcon className="w-5 h-5 text-red-600" />
       case 'warning':
-        return <AlertCircle className="w-5 h-5 text-yellow-600" />
+        return <ExclamationCircleIcon className="w-5 h-5 text-yellow-600" />
       case 'info':
-        return <AlertCircle className="w-5 h-5 text-blue-600" />
+        return <ExclamationCircleIcon className="w-5 h-5 text-blue-600" />
       default:
-        return <XCircle className="w-5 h-5 text-red-600" />
+        return <XCircleIcon className="w-5 h-5 text-red-600" />
     }
   }
 
@@ -150,12 +150,12 @@ export default function ErrorMessage({
             >
               {retrying ? (
                 <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <ArrowPathIcon className="w-4 h-4 animate-spin" />
                   再試行中...
                 </>
               ) : (
                 <>
-                  <RefreshCw className="w-4 h-4" />
+                  <ArrowPathIcon className="w-4 h-4" />
                   再試行
                 </>
               )}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { HelpCircle } from 'lucide-react'
+import { QuestionMarkCircleIcon } from '@heroicons/react/24/outline'
 
 interface TooltipProps {
   content: string
@@ -18,7 +18,7 @@ export default function Tooltip({ content, children }: TooltipProps) {
         onMouseLeave={() => setIsVisible(false)}
         className="cursor-help"
       >
-        {children || <HelpCircle className="w-4 h-4 text-gray-400" />}
+        {children || <QuestionMarkCircleIcon className="w-4 h-4 text-gray-400" />}
       </div>
       
       {isVisible && (
