@@ -22,6 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const [fields, files] = await form.parse(req)
     const file = Array.isArray(files.file) ? files.file[0] : files.file
+    const ipfsApiKey = Array.isArray(fields.ipfsApiKey) ? fields.ipfsApiKey[0] : fields.ipfsApiKey
 
     if (!file) {
       return res.status(400).json({ error: 'No file provided' })
@@ -31,14 +32,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'File must be an image' })
     }
 
+    if (!ipfsApiKey) {
+      return res.status(400).json({ error: 'IPFS API key is required' })
+    }
+
     const fileBuffer = fs.readFileSync(file.filepath)
     const fileBlob = new Blob([fileBuffer], { type: file.mimetype })
     const fileObject = new File([fileBlob], file.originalFilename || 'image', {
       type: file.mimetype
     })
 
-    const uploadResult = await uploadToIPFS(fileObject)
-    await pinIPFSHash(uploadResult.ipfs_hash)
+    const uploadResult = await uploadToIPFS(fileObject, ipfsApiKey)
+    await pinIPFSHash(uploadResult.ipfs_hash, ipfsApiKey)
 
     fs.unlinkSync(file.filepath)
 

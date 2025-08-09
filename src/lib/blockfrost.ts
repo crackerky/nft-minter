@@ -19,14 +19,23 @@ export interface IPFSUploadResponse {
   size: string
 }
 
-export async function uploadToIPFS(file: File): Promise<IPFSUploadResponse> {
-  console.log('IPFS Upload - Environment check:', {
-    BLOCKFROST_IPFS_PROJECT_ID: BLOCKFROST_IPFS_PROJECT_ID ? 'Set' : 'Not set',
+export async function uploadToIPFS(file: File, ipfsApiKey?: string): Promise<IPFSUploadResponse> {
+  const apiKey = ipfsApiKey || BLOCKFROST_IPFS_PROJECT_ID
+  
+  console.log('IPFS Upload - API Key check:', {
+    providedKey: ipfsApiKey ? 'Provided' : 'Not provided',
+    envKey: BLOCKFROST_IPFS_PROJECT_ID ? 'Set' : 'Not set',
+    usingKey: apiKey ? 'Available' : 'Not available',
     BLOCKFROST_IPFS_URL,
   })
   
-  if (!BLOCKFROST_IPFS_PROJECT_ID) {
-    throw new Error('IPFS project ID not configured. Please set BLOCKFROST_IPFS_PROJECT_ID in your .env.local file.')
+  if (!apiKey) {
+    throw new Error('IPFS API key is required. Please provide your Blockfrost IPFS API key.')
+  }
+
+  // APIキーの形式チェック
+  if (!apiKey.startsWith('ipfs_')) {
+    throw new Error('Invalid IPFS API key format. The key should start with "ipfs_"')
   }
 
   const formData = new FormData()
@@ -35,33 +44,47 @@ export async function uploadToIPFS(file: File): Promise<IPFSUploadResponse> {
   const response = await fetch(`${BLOCKFROST_IPFS_URL}/ipfs/add`, {
     method: 'POST',
     headers: {
-      'project_id': BLOCKFROST_IPFS_PROJECT_ID,
+      'project_id': apiKey,
     },
     body: formData,
   })
 
   if (!response.ok) {
     const errorData = await response.text()
+    
+    // API認証エラーの場合
+    if (response.status === 403 || response.status === 401) {
+      throw new Error('IPFS API key authentication failed. Please check your API key.')
+    }
+    
     throw new Error(`IPFS upload failed: ${errorData}`)
   }
 
   return response.json()
 }
 
-export async function pinIPFSHash(ipfsHash: string): Promise<void> {
-  if (!BLOCKFROST_IPFS_PROJECT_ID) {
-    throw new Error('IPFS project ID not configured')
+export async function pinIPFSHash(ipfsHash: string, ipfsApiKey?: string): Promise<void> {
+  const apiKey = ipfsApiKey || BLOCKFROST_IPFS_PROJECT_ID
+  
+  if (!apiKey) {
+    throw new Error('IPFS API key is required for pinning.')
   }
 
   const response = await fetch(`${BLOCKFROST_IPFS_URL}/ipfs/pin/add/${ipfsHash}`, {
     method: 'POST',
     headers: {
-      'project_id': BLOCKFROST_IPFS_PROJECT_ID,
+      'project_id': apiKey,
     },
   })
 
   if (!response.ok) {
     const errorData = await response.text()
+    
+    // API認証エラーの場合
+    if (response.status === 403 || response.status === 401) {
+      throw new Error('IPFS API key authentication failed during pinning.')
+    }
+    
     throw new Error(`IPFS pin failed: ${errorData}`)
   }
 }

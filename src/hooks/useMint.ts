@@ -9,6 +9,7 @@ export interface MintState {
   result: MintResult | null
   error: string | null
   estimatedFee: number | null
+  ipfsApiKey: string
 }
 
 export interface MintNFTData {
@@ -25,20 +26,25 @@ export function useMint() {
     estimating: false,
     result: null,
     error: null,
-    estimatedFee: null
+    estimatedFee: null,
+    ipfsApiKey: ''
   })
 
-  const uploadImage = useCallback(async (file: File): Promise<string> => {
+  const uploadImage = useCallback(async (file: File, ipfsApiKey: string): Promise<string> => {
     // Check if file has an IPFS URL (manual input)
     if ((file as any).ipfsUrl) {
       return (file as any).ipfsUrl
     }
     
+    if (!ipfsApiKey) {
+      throw new Error('IPFS API key is required for image upload')
+    }
+    
     setState(prev => ({ ...prev, uploading: true, error: null }))
     
     try {
-      const uploadResult = await uploadToIPFS(file)
-      await pinIPFSHash(uploadResult.ipfs_hash)
+      const uploadResult = await uploadToIPFS(file, ipfsApiKey)
+      await pinIPFSHash(uploadResult.ipfs_hash, ipfsApiKey)
       return `ipfs://${uploadResult.ipfs_hash}`
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to upload image'
@@ -65,12 +71,13 @@ export function useMint() {
 
   const mintNFT = useCallback(async (
     walletApi: any, 
-    nftData: MintNFTData
+    nftData: MintNFTData,
+    ipfsApiKey: string
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
     try {
-      const imageUrl = await uploadImage(nftData.image)
+      const imageUrl = await uploadImage(nftData.image, ipfsApiKey)
       
       const metadata: NFTMetadata = {
         name: nftData.name,
@@ -92,16 +99,17 @@ export function useMint() {
     }
   }, [uploadImage])
 
-  const mintBatchNFTs = useCallback(async (
+  const mintBatchNFTsFunc = useCallback(async (
     walletApi: any,
-    nftDataArray: MintNFTData[]
+    nftDataArray: MintNFTData[],
+    ipfsApiKey: string
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
     try {
       const nftsWithMetadata = await Promise.all(
         nftDataArray.map(async (nftData, index) => {
-          const imageUrl = await uploadImage(nftData.image)
+          const imageUrl = await uploadImage(nftData.image, ipfsApiKey)
           
           const metadata: NFTMetadata = {
             name: nftData.name,
@@ -128,6 +136,10 @@ export function useMint() {
     }
   }, [uploadImage])
 
+  const setIpfsApiKey = useCallback((apiKey: string) => {
+    setState(prev => ({ ...prev, ipfsApiKey: apiKey }))
+  }, [])
+
   const clearState = useCallback(() => {
     setState({
       minting: false,
@@ -135,16 +147,18 @@ export function useMint() {
       estimating: false,
       result: null,
       error: null,
-      estimatedFee: null
+      estimatedFee: null,
+      ipfsApiKey: ''
     })
   }, [])
 
   return {
     state,
     mintNFT,
-    mintBatchNFTs,
+    mintBatchNFTs: mintBatchNFTsFunc,
     estimateFee,
     uploadImage,
+    setIpfsApiKey,
     clearState
   }
 }

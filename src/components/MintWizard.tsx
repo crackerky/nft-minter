@@ -19,6 +19,7 @@ import Tooltip from './Tooltip'
 import ErrorMessage from './ErrorMessage'
 import { NFTMintProgress } from './ProgressIndicator'
 import IPFSSetupGuide from './IPFSSetupGuide'
+import IPFSKeyInput from './IPFSKeyInput'
 import { formatAda } from '@/lib/utils'
 import { toast } from 'react-hot-toast'
 
@@ -61,6 +62,7 @@ export default function MintWizard() {
   const [manualIPFS, setManualIPFS] = useState<string>('')
   const [newTrait, setNewTrait] = useState({ key: '', value: '' })
   const [showIPFSGuide, setShowIPFSGuide] = useState(false)
+  const [ipfsApiKey, setIpfsApiKey] = useState<string>('')
 
   const handleInputChange = (field: keyof MintNFTData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -121,6 +123,11 @@ export default function MintWizard() {
       return
     }
 
+    if (!ipfsApiKey.trim()) {
+      toast.error('IPFS APIキーを入力してください')
+      return
+    }
+
     try {
       let mintData = { ...formData } as MintNFTData
       if (manualIPFS) {
@@ -132,7 +139,7 @@ export default function MintWizard() {
         } as any
       }
       
-      const result = await mintNFT(wallet.api, mintData)
+      const result = await mintNFT(wallet.api, mintData, ipfsApiKey)
       toast.success(`NFTが正常にミントされました！ TX: ${result.txHash}`)
       
       // フォームをリセット
@@ -146,10 +153,10 @@ export default function MintWizard() {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '不明なエラー'
       
-      // IPFS設定エラーの場合はガイドを表示
-      if (errorMessage.includes('IPFS project ID not configured')) {
+      // IPFS関連エラーの場合はガイドを表示
+      if (errorMessage.includes('IPFS API key') || errorMessage.includes('authentication failed')) {
         setShowIPFSGuide(true)
-        toast.error('IPFS設定が必要です。設定ガイドをご確認ください。')
+        toast.error('IPFS APIキーに問題があります。設定ガイドをご確認ください。')
       } else {
         toast.error(`ミントに失敗しました: ${errorMessage}`)
       }
@@ -414,6 +421,15 @@ export default function MintWizard() {
               </div>
             </div>
 
+            {/* IPFS APIキー入力 */}
+            <div className="border border-gray-200 rounded-lg p-4 mb-4">
+              <IPFSKeyInput
+                value={ipfsApiKey}
+                onChange={setIpfsApiKey}
+                placeholder="ipfs_YOUR_BLOCKFROST_API_KEY"
+              />
+            </div>
+
             {/* 手数料情報 */}
             <div className="border border-gray-200 rounded-lg p-4">
               <div className="flex justify-between items-center mb-3">
@@ -436,7 +452,7 @@ export default function MintWizard() {
               
               <button
                 onClick={handleMint}
-                disabled={!wallet.connected || state.minting || state.uploading}
+                disabled={!wallet.connected || state.minting || state.uploading || !ipfsApiKey.trim()}
                 className="w-full bg-blue-600 text-white py-3 px-4 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
               >
                 {state.minting ? 'ミント中...' : state.uploading ? 'アップロード中...' : 'NFTをミント'}
