@@ -4,24 +4,40 @@ import { useState } from 'react'
 import { useWallet } from '@/hooks/useWallet'
 import { truncateAddress } from '@/lib/utils'
 import { toast } from 'react-hot-toast'
+import Tooltip from './Tooltip'
+import { Wallet, RefreshCw, Copy, ExternalLink, AlertCircle, CheckCircle, ChevronRight } from 'lucide-react'
 
 export default function WalletConnect() {
   const { wallet, availableWallets, connectWallet, disconnectWallet, refreshBalance } = useWallet()
   const [showWalletModal, setShowWalletModal] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const handleConnect = async (walletName: string) => {
     try {
       await connectWallet(walletName)
       setShowWalletModal(false)
-      toast.success(`Connected to ${walletName}`)
+      toast.success(`${walletName}ウォレットに接続しました`)
     } catch (error) {
-      toast.error(`Failed to connect: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      toast.error(`接続に失敗しました: ${error instanceof Error ? error.message : '不明なエラー'}`)
     }
   }
 
   const handleDisconnect = () => {
     disconnectWallet()
-    toast.success('Wallet disconnected')
+    toast.success('ウォレットを切断しました')
+  }
+
+  const copyAddress = async () => {
+    if (wallet.address) {
+      try {
+        await navigator.clipboard.writeText(wallet.address)
+        setCopied(true)
+        toast.success('アドレスをコピーしました')
+        setTimeout(() => setCopied(false), 2000)
+      } catch (error) {
+        toast.error('コピーに失敗しました')
+      }
+    }
   }
 
   const formatWalletName = (name: string) => {
@@ -30,40 +46,82 @@ export default function WalletConnect() {
 
   if (wallet.connected) {
     return (
-      <div className="bg-white rounded-lg shadow-md p-6">
+      <div className="bg-white rounded-lg shadow-md p-6 animate-fade-in">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold text-gray-900">Wallet Connected</h3>
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-5 h-5 text-green-600" />
+            <h3 className="text-lg font-semibold text-gray-900">ウォレット接続済み</h3>
+          </div>
           <button
             onClick={handleDisconnect}
-            className="text-red-600 hover:text-red-800 text-sm font-medium"
+            className="text-red-600 hover:text-red-800 text-sm font-medium transition-colors"
           >
-            Disconnect
+            切断
           </button>
         </div>
         
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div>
-            <span className="text-sm text-gray-500">Wallet:</span>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-sm text-gray-500">ウォレット:</span>
+              <Tooltip content="現在接続されているCardanoウォレットです">
+                <Wallet className="w-4 h-4 text-gray-400" />
+              </Tooltip>
+            </div>
             <p className="font-medium">{formatWalletName(wallet.walletName!)}</p>
           </div>
           
           <div>
-            <span className="text-sm text-gray-500">Address:</span>
-            <p className="font-mono text-sm">{truncateAddress(wallet.address!)}</p>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-sm text-gray-500">アドレス:</span>
+              <Tooltip content="あなたのCardanoウォレットアドレスです。NFTはこのアドレスに送られます">
+                <AlertCircle className="w-4 h-4 text-gray-400" />
+              </Tooltip>
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="font-mono text-sm bg-gray-50 px-2 py-1 rounded">
+                {truncateAddress(wallet.address!)}
+              </p>
+              <button
+                onClick={copyAddress}
+                className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
+                title="アドレスをコピー"
+              >
+                {copied ? <CheckCircle className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
           
-          <div className="flex justify-between items-center">
-            <div>
-              <span className="text-sm text-gray-500">Balance:</span>
-              <p className="font-medium">{wallet.balance} ADA</p>
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">残高:</span>
+                <Tooltip content="ウォレット内のADA残高です。NFTミントには少額のADAが必要です">
+                  <AlertCircle className="w-4 h-4 text-gray-400" />
+                </Tooltip>
+              </div>
+              <button
+                onClick={refreshBalance}
+                className="p-1 text-blue-600 hover:text-blue-800 transition-colors"
+                title="残高を更新"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              onClick={refreshBalance}
-              className="text-blue-600 hover:text-blue-800 text-sm font-medium"
-            >
-              Refresh
-            </button>
+            <p className="font-medium text-lg text-green-600">{wallet.balance} ADA</p>
           </div>
+
+          {parseFloat(wallet.balance) < 5 && (
+            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 flex items-start gap-2">
+              <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-yellow-800 text-sm font-medium">残高が少なくなっています</p>
+                <p className="text-yellow-700 text-xs mt-1">
+                  NFTをミントするには最低5 ADA程度の残高が推奨されます
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     )
@@ -71,38 +129,90 @@ export default function WalletConnect() {
 
   return (
     <>
-      <div className="bg-white rounded-lg shadow-md p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Connect Wallet</h3>
-        <p className="text-gray-600 mb-4">
-          Connect your Cardano wallet to start minting NFTs
-        </p>
+      <div className="bg-white rounded-lg shadow-md p-6 animate-fade-in">
+        <div className="flex items-center gap-2 mb-4">
+          <Wallet className="w-5 h-5 text-gray-600" />
+          <h3 className="text-lg font-semibold text-gray-900">ウォレットを接続</h3>
+          <Tooltip content="CardanoウォレットはNFTを保管し、取引を承認するために必要です">
+            <AlertCircle className="w-4 h-4 text-gray-400" />
+          </Tooltip>
+        </div>
+        
+        <div className="mb-4">
+          <p className="text-gray-600 text-sm mb-2">
+            NFTをミントするには、まずCardanoウォレットを接続してください
+          </p>
+          <div className="bg-blue-50 p-3 rounded-lg">
+            <p className="text-blue-800 text-xs font-medium mb-1">対応ウォレット:</p>
+            <ul className="text-blue-700 text-xs space-y-1">
+              <li>• Nami - 使いやすい軽量ウォレット</li>
+              <li>• Eternl - 高機能なウォレット</li>
+              <li>• Yoroi - Emurgoが開発</li>
+              <li>• Flint - モバイル対応</li>
+            </ul>
+          </div>
+        </div>
         
         <button
           onClick={() => setShowWalletModal(true)}
           disabled={wallet.connecting || availableWallets.length === 0}
-          className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="w-full bg-blue-600 text-white py-3 px-4 rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium btn-primary"
         >
-          {wallet.connecting ? 'Connecting...' : 'Connect Wallet'}
+          {wallet.connecting ? (
+            <div className="flex items-center justify-center gap-2">
+              <RefreshCw className="w-4 h-4 animate-spin" />
+              接続中...
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-2">
+              <Wallet className="w-4 h-4" />
+              ウォレットを接続
+            </div>
+          )}
         </button>
         
         {availableWallets.length === 0 && (
-          <p className="text-red-600 text-sm mt-2">
-            No supported wallets found. Please install Nami, Eternl, or Yoroi.
-          </p>
+          <div className="bg-red-50 border border-red-200 rounded-md p-3 mt-3 flex items-start gap-2">
+            <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-red-800 text-sm font-medium">対応ウォレットが見つかりません</p>
+              <p className="text-red-700 text-xs mt-1">
+                Nami、Eternl、Yoroi、またはFlintウォレットをインストールしてください
+              </p>
+              <div className="mt-2 space-y-1">
+                <a
+                  href="https://namiwallet.io/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
+                >
+                  Namiをダウンロード
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
       {showWalletModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 animate-fade-in">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4 animate-slide-in-up">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold">Select Wallet</h3>
+              <div className="flex items-center gap-2">
+                <Wallet className="w-5 h-5 text-gray-600" />
+                <h3 className="text-lg font-semibold">ウォレットを選択</h3>
+              </div>
               <button
                 onClick={() => setShowWalletModal(false)}
-                className="text-gray-500 hover:text-gray-700"
+                className="text-gray-500 hover:text-gray-700 p-1"
               >
                 ✕
               </button>
+            </div>
+            
+            <div className="mb-4 text-sm text-gray-600">
+              接続したいウォレットを選択してください
             </div>
             
             <div className="space-y-3">
@@ -110,14 +220,31 @@ export default function WalletConnect() {
                 <button
                   key={walletName}
                   onClick={() => handleConnect(walletName)}
-                  className="w-full p-3 border border-gray-200 rounded-md hover:bg-gray-50 transition-colors text-left"
+                  className="w-full p-4 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-blue-300 transition-all text-left group"
                 >
-                  <div className="font-medium">{formatWalletName(walletName)}</div>
-                  <div className="text-sm text-gray-500">
-                    Connect to {formatWalletName(walletName)} wallet
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-medium text-gray-900 group-hover:text-blue-600">
+                        {formatWalletName(walletName)}
+                      </div>
+                      <div className="text-sm text-gray-500">
+                        {walletName === 'nami' && '軽量で使いやすいウォレット'}
+                        {walletName === 'eternl' && '高機能なマルチ通貨ウォレット'}
+                        {walletName === 'yoroi' && 'Emurgo公式ウォレット'}
+                        {walletName === 'flint' && 'モバイル対応ウォレット'}
+                        {!['nami', 'eternl', 'yoroi', 'flint'].includes(walletName) && `${formatWalletName(walletName)}ウォレット`}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
                   </div>
                 </button>
               ))}
+            </div>
+
+            <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+              <p className="text-blue-800 text-xs">
+                <strong>注意:</strong> ウォレットが見つからない場合は、ブラウザ拡張機能がインストールされ、有効になっていることを確認してください。
+              </p>
             </div>
           </div>
         </div>

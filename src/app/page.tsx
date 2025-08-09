@@ -3,18 +3,21 @@
 import { useState } from 'react'
 import WalletConnect from '@/components/WalletConnect'
 import MintForm from '@/components/MintForm'
+import MintWizard from '@/components/MintWizard'
 import BatchMinter from '@/components/BatchMinter'
 import TransactionStatus from '@/components/TransactionStatus'
+import OnboardingTutorial from '@/components/OnboardingTutorial'
 import { Toaster } from 'react-hot-toast'
 import { NETWORK } from '@/lib/constants'
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<'single' | 'batch'>('single')
+  const [activeTab, setActiveTab] = useState<'wizard' | 'single' | 'batch'>('wizard')
   const [txHash, setTxHash] = useState<string | null>(null)
 
   return (
     <div className="min-h-screen bg-gray-50">
       <Toaster position="top-right" />
+      <OnboardingTutorial />
       
       <header className="bg-white shadow-sm border-b">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -71,6 +74,16 @@ export default function Home() {
               <div className="border-b border-gray-200">
                 <nav className="flex">
                   <button
+                    onClick={() => setActiveTab('wizard')}
+                    className={`py-4 px-6 text-sm font-medium border-b-2 transition-colors ${
+                      activeTab === 'wizard'
+                        ? 'border-blue-500 text-blue-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    簡単ガイド
+                  </button>
+                  <button
                     onClick={() => setActiveTab('single')}
                     className={`py-4 px-6 text-sm font-medium border-b-2 transition-colors ${
                       activeTab === 'single'
@@ -78,7 +91,7 @@ export default function Home() {
                         : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}
                   >
-                    Single NFT
+                    単発ミント
                   </button>
                   <button
                     onClick={() => setActiveTab('batch')}
@@ -88,13 +101,19 @@ export default function Home() {
                         : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}
                   >
-                    Batch Mint
+                    一括ミント
                   </button>
                 </nav>
               </div>
 
               <div className="p-6">
-                {activeTab === 'single' ? <MintForm /> : <BatchMinter />}
+                {activeTab === 'wizard' ? (
+                  <MintWizard />
+                ) : activeTab === 'single' ? (
+                  <MintForm />
+                ) : (
+                  <BatchMinter />
+                )}
               </div>
             </div>
           </div>
