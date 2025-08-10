@@ -197,10 +197,11 @@ export default function WalletConnect() {
           <div className="bg-blue-50 p-3 rounded-lg">
             <p className="text-blue-800 text-xs font-medium mb-1">対応ウォレット:</p>
             <ul className="text-blue-700 text-xs space-y-1">
+              <li>• Lace - IOG公式の次世代ウォレット（推奨）</li>
               <li>• Nami - 使いやすい軽量ウォレット</li>
-              <li>• Eternl - 高機能なウォレット</li>
-              <li>• Yoroi - Emurgoが開発</li>
-              <li>• Flint - モバイル対応</li>
+              <li>• Eternl - 高機能なマルチ通貨ウォレット</li>
+              <li>• Yoroi - Emurgo公式ウォレット</li>
+              <li>• その他 - Begin、NuFi、Flintなど</li>
             </ul>
           </div>
         </div>
@@ -284,7 +285,10 @@ export default function WalletConnect() {
                         {walletName === 'eternl' && '高機能なマルチ通貨ウォレット'}
                         {walletName === 'yoroi' && 'Emurgo公式ウォレット'}
                         {walletName === 'flint' && 'モバイル対応ウォレット'}
-                        {!['nami', 'eternl', 'yoroi', 'flint'].includes(walletName) && `${formatWalletName(walletName)}ウォレット`}
+                        {walletName === 'lace' && 'IOG公式の次世代ウォレット'}
+                        {walletName === 'begin' && 'シンプルで美しいウォレット'}
+                        {walletName === 'nufi' && 'DeFi機能を重視したウォレット'}
+                        {!['nami', 'eternl', 'yoroi', 'flint', 'lace', 'begin', 'nufi'].includes(walletName) && `${formatWalletName(walletName)}ウォレット`}
                       </div>
                     </div>
                     <ChevronRightIcon className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />

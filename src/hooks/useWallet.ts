@@ -9,6 +9,10 @@ export interface WalletState {
   address: string | null
   balance: string | null
   api: any | null
+  networkId?: number
+  isEnabled?: boolean
+  supportedExtensions?: number[]
+  apiVersion?: number
 }
 
 export function useWallet() {
@@ -18,17 +22,35 @@ export function useWallet() {
     walletName: null,
     address: null,
     balance: null,
-    api: null
+    api: null,
+    networkId: undefined,
+    isEnabled: false,
+    supportedExtensions: [],
+    apiVersion: undefined
   })
 
-  const checkWalletAvailability = useCallback(() => {
+  const checkWalletAvailability = useCallback(async () => {
     const availableWallets: string[] = []
     
-    SUPPORTED_WALLETS.forEach(walletName => {
-      if (typeof window !== 'undefined' && (window as any).cardano?.[walletName]) {
-        availableWallets.push(walletName)
+    if (typeof window === 'undefined') return availableWallets
+    
+    for (const walletName of SUPPORTED_WALLETS) {
+      const walletObj = (window as any).cardano?.[walletName]
+      
+      if (walletObj) {
+        try {
+          // Modern approach: check if wallet is available and properly initialized
+          if (typeof walletObj.enable === 'function') {
+            // Check if already enabled (whitelisted) without prompting user
+            const isEnabled = walletObj.isEnabled ? await walletObj.isEnabled() : false
+            console.log(`Wallet ${walletName}: available=${true}, enabled=${isEnabled}`)
+            availableWallets.push(walletName)
+          }
+        } catch (error) {
+          console.warn(`Error checking wallet ${walletName}:`, error)
+        }
       }
-    })
+    }
     
     return availableWallets
   }, [])
@@ -42,24 +64,78 @@ export function useWallet() {
       const cardano = (window as any).cardano
       
       if (!cardano || !cardano[walletName]) {
-        throw new Error(`${walletName} wallet not found`)
+        throw new Error(`${walletName} ウォレットが見つかりません。ブラウザ拡張機能がインストールされていることを確認してください。`)
       }
 
-      const api = await cardano[walletName].enable()
+      const walletObj = cardano[walletName]
+      
+      // CIP-30 best practice: Check if already enabled first
+      let api: any
+      try {
+        const isEnabled = walletObj.isEnabled ? await walletObj.isEnabled() : false
+        console.log(`Wallet ${walletName} isEnabled:`, isEnabled)
+        
+        if (isEnabled) {
+          console.log('Wallet is already enabled, using existing connection')
+          api = await walletObj.enable()
+        } else {
+          console.log('Requesting wallet access...')
+          // Request access with CIP extensions we support
+          const requestedExtensions = [] // Could add CIP numbers for features we need
+          api = await walletObj.enable(requestedExtensions)
+        }
+      } catch (error: any) {
+        // Handle CIP-30 standard error codes
+        if (error.code === 1) {
+          throw new Error('ウォレット接続がユーザーによって拒否されました')
+        } else if (error.code === 2) {
+          throw new Error('ウォレットの初期化に失敗しました')
+        } else if (error.message?.includes('User declined')) {
+          throw new Error('ウォレット接続がユーザーによって拒否されました')
+        }
+        throw new Error(`ウォレット接続エラー: ${error.message || '不明なエラー'}`)
+      }
       
       if (!api) {
-        throw new Error('Failed to connect to wallet')
+        throw new Error('ウォレットAPIの取得に失敗しました')
       }
 
-      const networkId = await api.getNetworkId()
+      // Validate wallet API functions exist (CIP-30 compliance check)
+      const requiredMethods = ['getNetworkId', 'getChangeAddress', 'getBalance', 'getUtxos']
+      for (const method of requiredMethods) {
+        if (typeof api[method] !== 'function') {
+          console.warn(`Warning: Wallet ${walletName} missing method ${method}`)
+        }
+      }
+
+      // Enhanced network validation
+      let networkId: number
+      try {
+        networkId = await api.getNetworkId()
+        console.log(`Wallet network ID: ${networkId}`)
+      } catch (error) {
+        console.error('Failed to get network ID:', error)
+        throw new Error('ネットワーク情報の取得に失敗しました')
+      }
+      
       const expectedNetworkId = process.env.NEXT_PUBLIC_NETWORK === 'mainnet' ? 1 : 0
       
       if (networkId !== expectedNetworkId) {
-        throw new Error(`Please switch to ${process.env.NEXT_PUBLIC_NETWORK} network`)
+        const currentNetwork = networkId === 1 ? 'Mainnet' : 'Testnet'
+        const expectedNetwork = expectedNetworkId === 1 ? 'Mainnet' : 'Testnet'
+        throw new Error(`ネットワークが違います。現在: ${currentNetwork}, 必要: ${expectedNetwork}`)
       }
 
-      const changeAddress = await api.getChangeAddress()
-      const address = changeAddress
+      // Get wallet address with better error handling
+      let address: string
+      try {
+        const changeAddress = await api.getChangeAddress()
+        address = changeAddress
+        console.log('Wallet address obtained:', address?.substring(0, 20) + '...')
+      } catch (error) {
+        console.error('Failed to get wallet address:', error)
+        throw new Error('ウォレットアドレスの取得に失敗しました')
+      }
       
       // 残高を取得（信頼性の高い専用ライブラリを使用）
       let balanceAda = '読み込み中...'
@@ -126,13 +202,38 @@ export function useWallet() {
         balanceAda = 'システムエラー'
       }
 
+      // Get additional wallet information for better CIP-30 compliance
+      let supportedExtensions: number[] = []
+      let apiVersion: number = 1
+      let isEnabled = true
+
+      try {
+        // Try to get supported extensions (if wallet supports it)
+        if (typeof walletObj.getExtensions === 'function') {
+          supportedExtensions = await walletObj.getExtensions()
+          console.log('Wallet supported extensions:', supportedExtensions)
+        }
+        
+        // Try to get API version (if wallet supports it)
+        if (typeof walletObj.getAPIVersion === 'function') {
+          apiVersion = await walletObj.getAPIVersion()
+          console.log('Wallet API version:', apiVersion)
+        }
+      } catch (extensionError) {
+        console.warn('Could not get wallet extension info:', extensionError)
+      }
+
       setWallet({
         connected: true,
         connecting: false,
         walletName,
         address,
         balance: balanceAda,
-        api
+        api,
+        networkId,
+        isEnabled,
+        supportedExtensions,
+        apiVersion
       })
 
       localStorage.setItem('selectedWallet', walletName)
@@ -145,7 +246,11 @@ export function useWallet() {
         walletName: null,
         address: null,
         balance: null,
-        api: null
+        api: null,
+        networkId: undefined,
+        isEnabled: false,
+        supportedExtensions: [],
+        apiVersion: undefined
       }))
       throw error
     }
@@ -158,9 +263,14 @@ export function useWallet() {
       walletName: null,
       address: null,
       balance: null,
-      api: null
+      api: null,
+      networkId: undefined,
+      isEnabled: false,
+      supportedExtensions: [],
+      apiVersion: undefined
     })
     localStorage.removeItem('selectedWallet')
+    console.log('Wallet disconnected and state cleared')
   }, [])
 
   const refreshBalance = useCallback(async () => {
@@ -226,17 +336,60 @@ export function useWallet() {
   }, [wallet.api])
 
   useEffect(() => {
-    const savedWallet = localStorage.getItem('selectedWallet')
-    if (savedWallet && checkWalletAvailability().includes(savedWallet)) {
-      connectWallet(savedWallet).catch(console.error)
+    const autoReconnectWallet = async () => {
+      const savedWallet = localStorage.getItem('selectedWallet')
+      if (!savedWallet) return
+      
+      try {
+        const availableWallets = await checkWalletAvailability()
+        if (availableWallets.includes(savedWallet)) {
+          console.log(`Attempting to auto-reconnect to ${savedWallet}`)
+          
+          // Check if the wallet is already enabled before connecting
+          const cardano = (window as any).cardano
+          if (cardano?.[savedWallet]?.isEnabled) {
+            const isEnabled = await cardano[savedWallet].isEnabled()
+            if (isEnabled) {
+              console.log(`${savedWallet} is whitelisted, auto-connecting...`)
+              await connectWallet(savedWallet)
+            } else {
+              console.log(`${savedWallet} requires manual connection`)
+            }
+          }
+        } else {
+          console.log(`Saved wallet ${savedWallet} is no longer available`)
+          localStorage.removeItem('selectedWallet')
+        }
+      } catch (error) {
+        console.warn('Auto-reconnect failed:', error)
+      }
     }
-  }, [connectWallet, checkWalletAvailability])
+
+    autoReconnectWallet()
+  }, [])
+
+  // Since checkWalletAvailability is now async, we need to manage available wallets state
+  const [availableWallets, setAvailableWallets] = useState<string[]>([])
+
+  useEffect(() => {
+    const updateAvailableWallets = async () => {
+      const wallets = await checkWalletAvailability()
+      setAvailableWallets(wallets)
+    }
+    
+    updateAvailableWallets()
+    
+    // Check for wallet availability periodically
+    const interval = setInterval(updateAvailableWallets, 3000)
+    return () => clearInterval(interval)
+  }, [checkWalletAvailability])
 
   return {
     wallet,
-    availableWallets: checkWalletAvailability(),
+    availableWallets,
     connectWallet,
     disconnectWallet,
-    refreshBalance
+    refreshBalance,
+    checkWalletAvailability
   }
 }
