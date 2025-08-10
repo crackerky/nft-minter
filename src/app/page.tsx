@@ -1,14 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import WalletConnect from '@/components/WalletConnect'
-import MintForm from '@/components/MintForm'
-import MintWizard from '@/components/MintWizard'
-import BatchMinter from '@/components/BatchMinter'
-import TransactionStatus from '@/components/TransactionStatus'
-import OnboardingTutorial from '@/components/OnboardingTutorial'
+import dynamic from 'next/dynamic'
 import { Toaster } from 'react-hot-toast'
 import { NETWORK } from '@/lib/constants'
+
+// Dynamic imports with no SSR to avoid WASM issues during build
+const WalletConnect = dynamic(() => import('@/components/WalletConnect'), { ssr: false })
+const MintForm = dynamic(() => import('@/components/MintForm'), { ssr: false })
+const MintWizard = dynamic(() => import('@/components/MintWizard'), { ssr: false })
+const BatchMinter = dynamic(() => import('@/components/BatchMinter'), { ssr: false })
+const TransactionStatus = dynamic(() => import('@/components/TransactionStatus'), { ssr: false })
+const OnboardingTutorial = dynamic(() => import('@/components/OnboardingTutorial'), { ssr: false })
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<'wizard' | 'single' | 'batch'>('wizard')
@@ -124,7 +127,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex justify-between items-center">
             <p className="text-sm text-gray-500">
-              Built with Lucid, Blockfrost API, and Next.js
+              Built with Lucid Evolution, Koios API, and Next.js
             </p>
             <div className="flex space-x-4 text-sm text-gray-500">
               <a 
@@ -136,12 +139,12 @@ export default function Home() {
                 Cardano Docs
               </a>
               <a 
-                href="https://blockfrost.io/" 
+                href="https://koios.rest/" 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="hover:text-gray-700"
               >
-                Blockfrost API
+                Koios API
               </a>
             </div>
           </div>

@@ -12,7 +12,6 @@
   "dependencies": {
     "@blockfrost/blockfrost-js": "^6.0.0",
     "@emurgo/cardano-serialization-lib-browser": "^15.0.0",
-    "@harmoniclabs/koios-pluts": "^0.1.5",
     "@heroicons/react": "^2.2.0",
     "@lucid-evolution/lucid": "^0.4.29",
     "@meshsdk/core": "^1.9.0-beta.69",
@@ -21,7 +20,6 @@
     "@types/uuid": "^10.0.0",
     "axios": "^1.11.0",
     "buffer": "^6.0.3",
-    "cbor": "^10.0.3",
     "clsx": "^2.1.1",
     "formidable": "^3.5.4",
     "lucid-cardano": "^0.10.11",

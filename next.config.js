@@ -6,8 +6,9 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  output: 'export',
-  trailingSlash: true,
+  // Temporarily disable static export due to WASM loading issues
+  // output: 'export',
+  // trailingSlash: true,
   images: {
     unoptimized: true,
   },
