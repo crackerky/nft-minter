@@ -20,7 +20,6 @@ import ErrorMessage from './ErrorMessage'
 import { NFTMintProgress } from './ProgressIndicator'
 import IPFSSetupGuide from './IPFSSetupGuide'
 import IPFSKeyInput from './IPFSKeyInput'
-import BlockfrostKeyInput from './BlockfrostKeyInput'
 import { formatAda } from '@/lib/utils'
 import { toast } from 'react-hot-toast'
 
@@ -64,11 +63,6 @@ export default function MintWizard() {
   const [newTrait, setNewTrait] = useState({ key: '', value: '' })
   const [showIPFSGuide, setShowIPFSGuide] = useState(false)
   const [ipfsApiKey, setIpfsApiKey] = useState<string>('')
-  // デフォルトでメインネットAPIキーを使用（環境変数から）
-  const defaultApiKey = process.env.NEXT_PUBLIC_NETWORK === 'mainnet' 
-    ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET 
-    : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
-  const [blockfrostApiKey, setBlockfrostApiKey] = useState<string>(defaultApiKey || '')
 
   const handleInputChange = (field: keyof MintNFTData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -145,7 +139,7 @@ export default function MintWizard() {
         } as any
       }
       
-      const result = await mintNFT(wallet.api, mintData, ipfsApiKey, blockfrostApiKey)
+      const result = await mintNFT(wallet.api, mintData, ipfsApiKey)
       toast.success(`NFTが正常にミントされました！ TX: ${result.txHash}`)
       
       // フォームをリセット
@@ -160,9 +154,7 @@ export default function MintWizard() {
       const errorMessage = error instanceof Error ? error.message : '不明なエラー'
       
       // エラーの種類に応じたメッセージ表示
-      if (errorMessage.includes('Blockfrost APIキー')) {
-        toast.error('Blockfrost APIキーが必要です。下部の入力欄に有効なAPIキーを入力してください。', { duration: 8000 })
-      } else if (errorMessage.includes('IPFS API key') || errorMessage.includes('authentication failed')) {
+      if (errorMessage.includes('IPFS API key') || errorMessage.includes('authentication failed')) {
         setShowIPFSGuide(true)
         toast.error('IPFS APIキーに問題があります。設定ガイドをご確認ください。')
       } else {
@@ -438,14 +430,6 @@ export default function MintWizard() {
               />
             </div>
 
-            {/* Blockfrost Cardano APIキー入力（オプション） */}
-            <div className="border border-gray-200 rounded-lg p-4 mb-4">
-              <BlockfrostKeyInput
-                value={blockfrostApiKey}
-                onChange={setBlockfrostApiKey}
-                network={process.env.NEXT_PUBLIC_NETWORK === 'mainnet' ? 'mainnet' : 'preprod'}
-              />
-            </div>
 
             {/* 手数料情報 */}
             <div className="border border-gray-200 rounded-lg p-4">

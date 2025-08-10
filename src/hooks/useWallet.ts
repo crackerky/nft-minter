@@ -61,11 +61,11 @@ export function useWallet() {
       const changeAddress = await api.getChangeAddress()
       const address = changeAddress
       
-      // Lucid-Cardanoを使用して安全に残高を取得
+      // Koiosを使用して安全に残高を取得（APIキー不要）
       let balanceAda = '0.00'
       try {
-        const { initLucid } = await import('@/lib/cardano-client')
-        const lucid = await initLucid()
+        const { initLucidWithKoios } = await import('@/lib/cardano-koios')
+        const lucid = await initLucidWithKoios()
         lucid.selectWallet(api)
         
         console.log('Getting UTXOs from Lucid wallet...')
@@ -171,11 +171,11 @@ export function useWallet() {
     if (!wallet.api) return
 
     try {
-      // Lucid-Cardanoを使用して安全に残高を取得
+      // Koiosを使用して安全に残高を取得（APIキー不要）
       let balanceAda = '0.00'
       try {
-        const { initLucid } = await import('@/lib/cardano-client')
-        const lucid = await initLucid()
+        const { initLucidWithKoios } = await import('@/lib/cardano-koios')
+        const lucid = await initLucidWithKoios()
         lucid.selectWallet(wallet.api)
         
         console.log('Refreshing UTXOs from Lucid wallet...')

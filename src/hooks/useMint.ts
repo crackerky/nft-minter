@@ -1,5 +1,8 @@
 import { useState, useCallback } from 'react'
-import { mintSingleNFT, mintBatchNFTs, estimateTransactionFee, NFTMetadata, MintResult } from '@/lib/cardano-client'
+// Koiosを使用（APIキー不要）
+import { mintSingleNFT, estimateTransactionFee, NFTMetadata, MintResult } from '@/lib/cardano-koios'
+// 旧バージョンも残しておく（将来的に切り替え可能）
+// import { mintSingleNFT, mintBatchNFTs, estimateTransactionFee, NFTMetadata, MintResult } from '@/lib/cardano-client'
 import { uploadToIPFS, pinIPFSHash } from '@/lib/blockfrost'
 
 export interface MintState {
@@ -72,8 +75,7 @@ export function useMint() {
   const mintNFT = useCallback(async (
     walletApi: any, 
     nftData: MintNFTData,
-    ipfsApiKey: string,
-    blockfrostApiKey?: string
+    ipfsApiKey: string
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
@@ -89,7 +91,8 @@ export function useMint() {
       }
 
       const assetName = nftData.name.replace(/[^a-zA-Z0-9]/g, '')
-      const result = await mintSingleNFT(walletApi, assetName, metadata, blockfrostApiKey)
+      // Koios版は APIキー不要
+      const result = await mintSingleNFT(walletApi, assetName, metadata)
       
       setState(prev => ({ ...prev, result, minting: false }))
       return result
@@ -103,8 +106,7 @@ export function useMint() {
   const mintBatchNFTsFunc = useCallback(async (
     walletApi: any,
     nftDataArray: MintNFTData[],
-    ipfsApiKey: string,
-    blockfrostApiKey?: string
+    ipfsApiKey: string
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
@@ -127,10 +129,8 @@ export function useMint() {
         })
       )
 
-      const result = await mintBatchNFTs(walletApi, nftsWithMetadata, blockfrostApiKey)
-      
-      setState(prev => ({ ...prev, result, minting: false }))
-      return result
+      // Note: Batch minting not implemented in Koios version yet
+      throw new Error('Batch minting not available with Koios integration')
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to mint batch NFTs'
       setState(prev => ({ ...prev, error: errorMessage, minting: false }))
