@@ -30,22 +30,69 @@ export async function initLucidWithKoios() {
       throw new Error('Lucid Evolution requires browser environment')
     }
 
-    // Try to import Lucid Evolution with error handling
+    // Try multiple import strategies for better compatibility
     let Lucid: any, Koios: any
     
     try {
-      const lucidModule = await import('@lucid-evolution/lucid')
-      Lucid = lucidModule.Lucid
-      Koios = lucidModule.Koios
+      // Strategy 1: Direct import with timeout
+      const importPromise = import('@lucid-evolution/lucid')
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Import timeout')), 10000)
+      )
+      
+      const lucidModule = await Promise.race([importPromise, timeoutPromise]) as any
+      
+      // Try multiple export patterns
+      Lucid = lucidModule.Lucid || lucidModule.default?.Lucid || lucidModule.default
+      Koios = lucidModule.Koios || lucidModule.default?.Koios
       
       console.log('Lucid module imported successfully', { 
         hasLucid: !!Lucid, 
         hasKoios: !!Koios,
-        moduleKeys: Object.keys(lucidModule)
+        moduleKeys: Object.keys(lucidModule),
+        defaultKeys: lucidModule.default ? Object.keys(lucidModule.default) : []
       })
+      
+      // If Lucid is still undefined, try alternative extraction
+      if (!Lucid && lucidModule.default) {
+        const defaultExport = lucidModule.default
+        if (typeof defaultExport === 'function') {
+          Lucid = defaultExport
+        } else if (typeof defaultExport === 'object') {
+          Lucid = defaultExport.Lucid || Object.values(defaultExport).find((val: any) => 
+            typeof val === 'function' && val.name === 'Lucid'
+          )
+        }
+      }
+      
+      if (!Koios && lucidModule.default) {
+        const defaultExport = lucidModule.default
+        if (typeof defaultExport === 'object') {
+          Koios = defaultExport.Koios || Object.values(defaultExport).find((val: any) => 
+            typeof val === 'function' && val.name === 'Koios'
+          )
+        }
+      }
+      
     } catch (importError) {
       console.error('Failed to import Lucid Evolution:', importError)
-      throw new Error('Lucid Evolution library could not be loaded')
+      
+      // Strategy 2: Try alternative import method for production builds
+      try {
+        console.log('Trying alternative import strategy...')
+        const alternativeModule = await import('@lucid-evolution/lucid').then(m => m).catch(() => null)
+        if (alternativeModule) {
+          Lucid = alternativeModule.Lucid
+          Koios = alternativeModule.Koios
+          console.log('Alternative import successful')
+        }
+      } catch (altError) {
+        console.error('Alternative import also failed:', altError)
+      }
+      
+      if (!Lucid || !Koios) {
+        throw new Error('Lucid Evolution library could not be loaded')
+      }
     }
 
     if (!Lucid || !Koios) {
@@ -130,8 +177,28 @@ export async function mintSingleNFT(
 
   const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
   
-  // アセット名をエンコード（動的インポート）
-  const { fromText } = await import('@lucid-evolution/lucid')
+  // アセット名をエンコード（堅牢な動的インポート）
+  let fromText: any
+  try {
+    const lucidModule = await import('@lucid-evolution/lucid')
+    fromText = lucidModule.fromText || lucidModule.default?.fromText
+    
+    if (!fromText) {
+      // Fallback: try to find fromText in the module
+      const moduleValues = Object.values(lucidModule)
+      fromText = moduleValues.find((val: any) => 
+        typeof val === 'function' && val.name === 'fromText'
+      ) || lucidModule.default?.fromText
+    }
+  } catch (error) {
+    console.error('Failed to import fromText:', error)
+    throw new Error('テキストエンコーディング関数の読み込みに失敗しました')
+  }
+  
+  if (!fromText) {
+    throw new Error('fromText関数が見つかりません')
+  }
+  
   const encodedAssetName = fromText(assetName)
   const unit = policyId + encodedAssetName
   
@@ -206,8 +273,26 @@ export async function estimateTransactionFee(
 
     const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
     
-    // 動的インポート
-    const { fromText } = await import('@lucid-evolution/lucid')
+    // 堅牢な動的インポート
+    let fromText: any
+    try {
+      const lucidModule = await import('@lucid-evolution/lucid')
+      fromText = lucidModule.fromText || lucidModule.default?.fromText
+      
+      if (!fromText) {
+        const moduleValues = Object.values(lucidModule)
+        fromText = moduleValues.find((val: any) => 
+          typeof val === 'function' && val.name === 'fromText'
+        )
+      }
+    } catch (error) {
+      console.error('Failed to import fromText in fee estimation:', error)
+      throw new Error('手数料見積もり用の関数読み込みに失敗しました')
+    }
+    
+    if (!fromText) {
+      throw new Error('fromText関数が見つかりません（手数料見積もり）')
+    }
     
     const assets: any = {}
     for (let i = 0; i < nftCount; i++) {

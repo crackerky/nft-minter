@@ -58,6 +58,26 @@ const nextConfig = {
       })
     }
 
+    // Improve dynamic import reliability for production builds
+    config.optimization = {
+      ...config.optimization,
+      splitChunks: {
+        ...config.optimization.splitChunks,
+        cacheGroups: {
+          ...config.optimization.splitChunks?.cacheGroups,
+          lucidEvolution: {
+            test: /[\\/]node_modules[\\/]@lucid-evolution[\\/]/,
+            name: 'lucid-evolution',
+            chunks: 'all',
+            priority: 10,
+          }
+        }
+      }
+    }
+
+    // Remove problematic alias to let Next.js use natural resolution
+    // The package.json exports field will handle proper resolution
+
     return config
   },
 }
