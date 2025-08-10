@@ -15,25 +15,53 @@ export interface MintResult {
 }
 
 let lucidInstance: any = null
+let currentApiKey: string | null = null
 
-export async function initLucid() {
-  if (lucidInstance) return lucidInstance
+export async function initLucid(dynamicApiKey?: string) {
+  // 動的APIキーが提供された場合、または既存のインスタンスと異なるキーの場合は再初期化
+  const apiKeyToUse = dynamicApiKey || BLOCKFROST_PROJECT_ID
+  
+  if (lucidInstance && currentApiKey === apiKeyToUse) {
+    return lucidInstance
+  }
 
-  if (!BLOCKFROST_PROJECT_ID) {
-    throw new Error('Blockfrost project ID not configured')
+  // Blockfrostキーのチェックを改善
+  if (!apiKeyToUse || apiKeyToUse === 'your_preprod_project_id_here') {
+    console.warn('Blockfrost project ID not fully configured. Some features may be limited.')
   }
 
   const { Lucid, Blockfrost } = await import('lucid-cardano')
   
-  lucidInstance = await Lucid.new(
-    new Blockfrost(
-      NETWORK === 'mainnet' 
-        ? 'https://cardano-mainnet.blockfrost.io/api/v0'
-        : 'https://cardano-preprod.blockfrost.io/api/v0',
-      BLOCKFROST_PROJECT_ID
-    ),
-    NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
-  )
+  try {
+    if (apiKeyToUse && apiKeyToUse !== 'your_preprod_project_id_here') {
+      lucidInstance = await Lucid.new(
+        new Blockfrost(
+          NETWORK === 'mainnet' 
+            ? 'https://cardano-mainnet.blockfrost.io/api/v0'
+            : 'https://cardano-preprod.blockfrost.io/api/v0',
+          apiKeyToUse
+        ),
+        NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
+      )
+      currentApiKey = apiKeyToUse
+    } else {
+      // Blockfrostなしで初期化（制限モード）
+      console.warn('Initializing Lucid without Blockfrost provider - limited functionality')
+      lucidInstance = await Lucid.new(
+        undefined,
+        NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
+      )
+      currentApiKey = null
+    }
+  } catch (error) {
+    console.error('Failed to initialize Lucid with Blockfrost:', error)
+    // Blockfrostなしで初期化を試行
+    lucidInstance = await Lucid.new(
+      undefined,
+      NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
+    )
+    currentApiKey = null
+  }
 
   return lucidInstance
 }

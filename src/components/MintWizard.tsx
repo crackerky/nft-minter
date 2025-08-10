@@ -20,6 +20,7 @@ import ErrorMessage from './ErrorMessage'
 import { NFTMintProgress } from './ProgressIndicator'
 import IPFSSetupGuide from './IPFSSetupGuide'
 import IPFSKeyInput from './IPFSKeyInput'
+import BlockfrostKeyInput from './BlockfrostKeyInput'
 import { formatAda } from '@/lib/utils'
 import { toast } from 'react-hot-toast'
 
@@ -63,6 +64,7 @@ export default function MintWizard() {
   const [newTrait, setNewTrait] = useState({ key: '', value: '' })
   const [showIPFSGuide, setShowIPFSGuide] = useState(false)
   const [ipfsApiKey, setIpfsApiKey] = useState<string>('')
+  const [blockfrostApiKey, setBlockfrostApiKey] = useState<string>('')
 
   const handleInputChange = (field: keyof MintNFTData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -427,6 +429,15 @@ export default function MintWizard() {
                 value={ipfsApiKey}
                 onChange={setIpfsApiKey}
                 placeholder="ipfsYOUR_BLOCKFROST_API_KEY"
+              />
+            </div>
+
+            {/* Blockfrost Cardano APIキー入力（オプション） */}
+            <div className="border border-gray-200 rounded-lg p-4 mb-4">
+              <BlockfrostKeyInput
+                value={blockfrostApiKey}
+                onChange={setBlockfrostApiKey}
+                network={process.env.NEXT_PUBLIC_NETWORK === 'mainnet' ? 'mainnet' : 'preprod'}
               />
             </div>
 
