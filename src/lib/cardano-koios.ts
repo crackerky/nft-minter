@@ -1,4 +1,3 @@
-import { Lucid, Koios, fromText, Data } from '@lucid-evolution/lucid'
 import { NETWORK, CIP25_METADATA_LABEL } from './constants'
 
 export interface NFTMetadata {
@@ -26,6 +25,14 @@ export async function initLucidWithKoios() {
   console.log('Initializing Lucid with Koios (free, no API key required)')
   
   try {
+    // Check if we're in browser environment
+    if (typeof window === 'undefined') {
+      throw new Error('Lucid Evolution requires browser environment')
+    }
+
+    // Dynamic import to prevent SSR issues
+    const { Lucid, Koios } = await import('@lucid-evolution/lucid')
+    
     // Koiosの公開エンドポイント（完全無料、APIキー不要）
     const koiosUrl = NETWORK === 'mainnet' 
       ? 'https://api.koios.rest/api/v1'
@@ -39,7 +46,8 @@ export async function initLucidWithKoios() {
     console.log('Lucid initialized with Koios successfully')
   } catch (error) {
     console.error('Failed to initialize Lucid with Koios:', error)
-    throw new Error('Koiosの初期化に失敗しました。ネットワーク接続を確認してください。')
+    lucidInstance = null
+    throw new Error('Koiosの初期化に失敗しました。ブラウザ環境とネットワーク接続を確認してください。')
   }
 
   return lucidInstance
@@ -88,7 +96,8 @@ export async function mintSingleNFT(
 
   const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
   
-  // アセット名をエンコード
+  // アセット名をエンコード（動的インポート）
+  const { fromText } = await import('@lucid-evolution/lucid')
   const encodedAssetName = fromText(assetName)
   const unit = policyId + encodedAssetName
   
@@ -162,6 +171,9 @@ export async function estimateTransactionFee(
     })
 
     const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
+    
+    // 動的インポート
+    const { fromText } = await import('@lucid-evolution/lucid')
     
     const assets: any = {}
     for (let i = 0; i < nftCount; i++) {

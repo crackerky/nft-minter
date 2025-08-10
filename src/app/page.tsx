@@ -4,12 +4,25 @@ import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Toaster } from 'react-hot-toast'
 import { NETWORK } from '@/lib/constants'
+import ErrorBoundary from '@/components/ErrorBoundary'
 
 // Dynamic imports with no SSR to avoid WASM issues during build
-const WalletConnect = dynamic(() => import('@/components/WalletConnect'), { ssr: false })
-const MintForm = dynamic(() => import('@/components/MintForm'), { ssr: false })
-const MintWizard = dynamic(() => import('@/components/MintWizard'), { ssr: false })
-const BatchMinter = dynamic(() => import('@/components/BatchMinter'), { ssr: false })
+const WalletConnect = dynamic(() => import('@/components/WalletConnect'), { 
+  ssr: false,
+  loading: () => <div className="animate-pulse bg-gray-200 h-32 rounded-lg"></div>
+})
+const MintForm = dynamic(() => import('@/components/MintForm'), { 
+  ssr: false,
+  loading: () => <div className="animate-pulse bg-gray-200 h-64 rounded-lg"></div>
+})
+const MintWizard = dynamic(() => import('@/components/MintWizard'), { 
+  ssr: false,
+  loading: () => <div className="animate-pulse bg-gray-200 h-64 rounded-lg"></div>
+})
+const BatchMinter = dynamic(() => import('@/components/BatchMinter'), { 
+  ssr: false,
+  loading: () => <div className="animate-pulse bg-gray-200 h-64 rounded-lg"></div>
+})
 const TransactionStatus = dynamic(() => import('@/components/TransactionStatus'), { ssr: false })
 const OnboardingTutorial = dynamic(() => import('@/components/OnboardingTutorial'), { ssr: false })
 
@@ -20,7 +33,9 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Toaster position="top-right" />
-      <OnboardingTutorial />
+      <ErrorBoundary>
+        <OnboardingTutorial />
+      </ErrorBoundary>
       
       <header className="bg-white shadow-sm border-b">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -43,7 +58,9 @@ export default function Home() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-1">
-            <WalletConnect />
+            <ErrorBoundary>
+              <WalletConnect />
+            </ErrorBoundary>
             
             <div className="mt-6 bg-white rounded-lg shadow-md p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Minting Benefits</h3>
@@ -110,13 +127,15 @@ export default function Home() {
               </div>
 
               <div className="p-6">
-                {activeTab === 'wizard' ? (
-                  <MintWizard />
-                ) : activeTab === 'single' ? (
-                  <MintForm />
-                ) : (
-                  <BatchMinter />
-                )}
+                <ErrorBoundary>
+                  {activeTab === 'wizard' ? (
+                    <MintWizard />
+                  ) : activeTab === 'single' ? (
+                    <MintForm />
+                  ) : (
+                    <BatchMinter />
+                  )}
+                </ErrorBoundary>
               </div>
             </div>
           </div>
@@ -152,10 +171,12 @@ export default function Home() {
       </footer>
 
       {txHash && (
-        <TransactionStatus 
-          txHash={txHash} 
-          onClose={() => setTxHash(null)} 
-        />
+        <ErrorBoundary>
+          <TransactionStatus 
+            txHash={txHash} 
+            onClose={() => setTxHash(null)} 
+          />
+        </ErrorBoundary>
       )}
     </div>
   )
