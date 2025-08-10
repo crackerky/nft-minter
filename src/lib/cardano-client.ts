@@ -25,42 +25,30 @@ export async function initLucid(dynamicApiKey?: string) {
     return lucidInstance
   }
 
-  // Blockfrostキーのチェックを改善
-  if (!apiKeyToUse || apiKeyToUse === 'your_preprod_project_id_here') {
-    console.warn('Blockfrost project ID not fully configured. Some features may be limited.')
-  }
-
   const { Lucid, Blockfrost } = await import('lucid-cardano')
   
+  // APIキーが無効な場合はエラーを投げる（ミント機能にはBlockfrostが必須）
+  if (!apiKeyToUse || apiKeyToUse === 'your_preprod_project_id_here' || apiKeyToUse.length < 10) {
+    const errorMsg = 'Blockfrost APIキーが必要です。画面下部のBlockfrost APIキー入力欄に、有効なAPIキーを入力してください。\n\n取得方法:\n1. https://blockfrost.io にアクセス\n2. 無料アカウントを作成\n3. "Cardano Mainnet"または"Cardano Preview"プロジェクトを作成\n4. APIキーをコピーして入力'
+    console.error(errorMsg)
+    throw new Error(errorMsg)
+  }
+
   try {
-    if (apiKeyToUse && apiKeyToUse !== 'your_preprod_project_id_here') {
-      lucidInstance = await Lucid.new(
-        new Blockfrost(
-          NETWORK === 'mainnet' 
-            ? 'https://cardano-mainnet.blockfrost.io/api/v0'
-            : 'https://cardano-preprod.blockfrost.io/api/v0',
-          apiKeyToUse
-        ),
-        NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
-      )
-      currentApiKey = apiKeyToUse
-    } else {
-      // Blockfrostなしで初期化（制限モード）
-      console.warn('Initializing Lucid without Blockfrost provider - limited functionality')
-      lucidInstance = await Lucid.new(
-        undefined,
-        NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
-      )
-      currentApiKey = null
-    }
-  } catch (error) {
-    console.error('Failed to initialize Lucid with Blockfrost:', error)
-    // Blockfrostなしで初期化を試行
     lucidInstance = await Lucid.new(
-      undefined,
+      new Blockfrost(
+        NETWORK === 'mainnet' 
+          ? 'https://cardano-mainnet.blockfrost.io/api/v0'
+          : 'https://cardano-preprod.blockfrost.io/api/v0',
+        apiKeyToUse
+      ),
       NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
     )
-    currentApiKey = null
+    currentApiKey = apiKeyToUse
+    console.log('Lucid initialized with Blockfrost provider')
+  } catch (error) {
+    console.error('Failed to initialize Lucid with Blockfrost:', error)
+    throw new Error('Blockfrost APIキーが無効です。正しいAPIキーを入力してください。')
   }
 
   return lucidInstance

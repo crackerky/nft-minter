@@ -64,7 +64,11 @@ export default function MintWizard() {
   const [newTrait, setNewTrait] = useState({ key: '', value: '' })
   const [showIPFSGuide, setShowIPFSGuide] = useState(false)
   const [ipfsApiKey, setIpfsApiKey] = useState<string>('')
-  const [blockfrostApiKey, setBlockfrostApiKey] = useState<string>('')
+  // デフォルトでメインネットAPIキーを使用（環境変数から）
+  const defaultApiKey = process.env.NEXT_PUBLIC_NETWORK === 'mainnet' 
+    ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET 
+    : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
+  const [blockfrostApiKey, setBlockfrostApiKey] = useState<string>(defaultApiKey || '')
 
   const handleInputChange = (field: keyof MintNFTData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -155,8 +159,10 @@ export default function MintWizard() {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '不明なエラー'
       
-      // IPFS関連エラーの場合はガイドを表示
-      if (errorMessage.includes('IPFS API key') || errorMessage.includes('authentication failed')) {
+      // エラーの種類に応じたメッセージ表示
+      if (errorMessage.includes('Blockfrost APIキー')) {
+        toast.error('Blockfrost APIキーが必要です。下部の入力欄に有効なAPIキーを入力してください。', { duration: 8000 })
+      } else if (errorMessage.includes('IPFS API key') || errorMessage.includes('authentication failed')) {
         setShowIPFSGuide(true)
         toast.error('IPFS APIキーに問題があります。設定ガイドをご確認ください。')
       } else {
