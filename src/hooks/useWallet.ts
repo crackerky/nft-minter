@@ -61,141 +61,69 @@ export function useWallet() {
       const changeAddress = await api.getChangeAddress()
       const address = changeAddress
       
-      // 残高を取得（複数の方法を試行）
-      let balanceAda = '0.00'
+      // 残高を取得（信頼性の高い専用ライブラリを使用）
+      let balanceAda = '読み込み中...'
       
-      console.log('Starting balance retrieval process...')
+      console.log('Starting reliable balance retrieval process...')
       
-      // Method 1: Try Koios with Lucid Evolution
       try {
-        console.log('Attempting balance via Koios/Lucid Evolution...')
-        const { initLucidWithKoios } = await import('@/lib/cardano-koios')
-        const lucid = await initLucidWithKoios()
+        const { getWalletBalance } = await import('@/lib/wallet-balance')
+        const balanceResult = await getWalletBalance(api)
         
-        if (lucid) {
-          console.log('Lucid instance created successfully')
-          lucid.selectWallet(api)
-          console.log('Wallet selected in Lucid')
-          
-          // Try to get wallet instance first
-          const walletInstance = lucid.wallet()
-          console.log('Wallet instance:', walletInstance ? 'exists' : 'null')
-          
-          if (!walletInstance) {
-            throw new Error('Failed to get wallet instance from Lucid')
-          }
-          
-          const utxos = await walletInstance.getUtxos()
-          console.log('Koios UTXOs received:', utxos?.length || 0, 'utxos')
-          
-          if (utxos && utxos.length > 0) {
-            console.log('Sample UTXO structure:', JSON.stringify(utxos[0], null, 2))
-            
-            const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
-              // Lucid Evolution uses different structure
-              let lovelaceValue: bigint = 0n
-              
-              // Check different possible structures for UTXO
-              if (utxo.assets) {
-                // Standard Lucid Evolution format
-                if (utxo.assets.lovelace) {
-                  lovelaceValue = BigInt(utxo.assets.lovelace)
-                } else if (utxo.assets[""]) {
-                  lovelaceValue = BigInt(utxo.assets[""])
-                } else if (utxo.assets["0"]) {
-                  lovelaceValue = BigInt(utxo.assets["0"])
-                }
-              } else if (utxo.amount) {
-                // Alternative structure with amount field
-                if (typeof utxo.amount === 'string' || typeof utxo.amount === 'number') {
-                  lovelaceValue = BigInt(utxo.amount)
-                } else if (utxo.amount.lovelace) {
-                  lovelaceValue = BigInt(utxo.amount.lovelace)
-                }
-              }
-              
-              console.log('UTXO lovelace extracted:', lovelaceValue.toString())
-              return sum + lovelaceValue
-            }, 0n)
-            
-            if (totalLovelace > 0n) {
-              balanceAda = (Number(totalLovelace) / 1_000_000).toFixed(6)
-              console.log('Koios balance success:', balanceAda, 'ADA')
-            }
-          }
+        console.log('Balance result:', balanceResult)
+        
+        if (balanceResult.success) {
+          balanceAda = balanceResult.balance
+          console.log(`Balance retrieved successfully via ${balanceResult.method}:`, balanceAda, 'ADA')
+        } else {
+          balanceAda = balanceResult.balance // Will show appropriate error message
+          console.log(`Balance retrieval failed via ${balanceResult.method}`)
         }
-      } catch (koiosError) {
-        console.warn('Koios balance method failed:', koiosError)
-      }
-      
-      // Method 2: Try direct wallet API if Koios failed
-      if (balanceAda === '0.00') {
-        try {
-          console.log('Attempting balance via direct wallet API...')
-          const rawBalance = await api.getBalance()
-          console.log('Raw wallet balance:', rawBalance)
-          
-          // Handle different balance formats
-          if (rawBalance) {
-            if (typeof rawBalance === 'string') {
-              // CBOR hex string - try to parse as number
-              if (/^[0-9a-fA-F]+$/.test(rawBalance) && rawBalance.length > 10) {
-                console.log('CBOR hex balance detected, using fallback')
-                balanceAda = '連携中...'
-              } else {
-                // Try direct conversion
-                const lovelaceNum = parseInt(rawBalance, 10)
-                if (!isNaN(lovelaceNum)) {
-                  balanceAda = (lovelaceNum / 1_000_000).toFixed(6)
-                }
-              }
-            } else if (typeof rawBalance === 'number') {
-              balanceAda = (rawBalance / 1_000_000).toFixed(6)
-            } else if (typeof rawBalance === 'object') {
-              // Handle structured balance object
-              balanceAda = parseCardanoBalance(rawBalance)
-            }
+        
+        // Only try Koios as a secondary method if the primary failed
+        if (!balanceResult.success && balanceResult.method !== 'getUtxos') {
+          try {
+            console.log('Trying Koios as fallback method...')
+            const { initLucidWithKoios } = await import('@/lib/cardano-koios')
+            const lucid = await initLucidWithKoios()
             
-            console.log('Direct wallet balance success:', balanceAda, 'ADA')
-          }
-        } catch (directError) {
-          console.warn('Direct wallet balance failed:', directError)
-        }
-      }
-      
-      // Method 3: Try alternative wallet methods
-      if (balanceAda === '0.00' || balanceAda === '連携中...') {
-        try {
-          console.log('Attempting alternative wallet methods...')
-          
-          // Try getUtxos directly from wallet
-          if (api.getUtxos) {
-            const walletUtxos = await api.getUtxos()
-            console.log('Direct wallet UTXOs:', walletUtxos?.length || 0)
-            
-            if (walletUtxos && walletUtxos.length > 0) {
-              let totalFromWallet = 0
-              for (const utxo of walletUtxos) {
-                if (utxo.amount) {
-                  totalFromWallet += parseInt(utxo.amount, 10) || 0
-                }
-              }
+            if (lucid) {
+              lucid.selectWallet(api)
+              const walletInstance = lucid.wallet()
               
-              if (totalFromWallet > 0) {
-                balanceAda = (totalFromWallet / 1_000_000).toFixed(6)
-                console.log('Alternative wallet method success:', balanceAda, 'ADA')
+              if (walletInstance) {
+                const utxos = await walletInstance.getUtxos()
+                
+                if (utxos && utxos.length > 0) {
+                  const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
+                    let lovelaceValue: bigint = 0n
+                    
+                    if (utxo.assets?.lovelace) {
+                      lovelaceValue = BigInt(utxo.assets.lovelace)
+                    } else if (utxo.assets?.[""]) {
+                      lovelaceValue = BigInt(utxo.assets[""])
+                    } else if (utxo.amount) {
+                      lovelaceValue = BigInt(utxo.amount)
+                    }
+                    
+                    return sum + lovelaceValue
+                  }, 0n)
+                  
+                  if (totalLovelace > 0n) {
+                    balanceAda = (Number(totalLovelace) / 1_000_000).toFixed(6)
+                    console.log('Koios fallback success:', balanceAda, 'ADA')
+                  }
+                }
               }
             }
+          } catch (koiosError) {
+            console.warn('Koios fallback failed:', koiosError)
+            // Keep the original error message from wallet-balance
           }
-        } catch (altError) {
-          console.warn('Alternative wallet methods failed:', altError)
         }
-      }
-      
-      // Final fallback
-      if (balanceAda === '0.00') {
-        console.log('All balance methods failed, showing loading state')
-        balanceAda = '読み込み中...'
+      } catch (error) {
+        console.error('Balance retrieval system failed:', error)
+        balanceAda = 'システムエラー'
       }
 
       setWallet({
@@ -238,105 +166,62 @@ export function useWallet() {
   const refreshBalance = useCallback(async () => {
     if (!wallet.api) return
 
-    console.log('Refreshing wallet balance...')
-    let balanceAda = '0.00'
+    console.log('Refreshing wallet balance using reliable method...')
 
     try {
-      // Method 1: Try Koios with Lucid Evolution
-      try {
-        const { initLucidWithKoios } = await import('@/lib/cardano-koios')
-        const lucid = await initLucidWithKoios()
-        
-        if (lucid) {
-          lucid.selectWallet(wallet.api)
-          const utxos = await lucid.wallet().getUtxos()
-          
-          if (utxos && utxos.length > 0) {
-            const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
-              let lovelaceValue: bigint = 0n
-              
-              if (utxo.assets) {
-                if (utxo.assets.lovelace) {
-                  lovelaceValue = BigInt(utxo.assets.lovelace)
-                } else if (utxo.assets[""]) {
-                  lovelaceValue = BigInt(utxo.assets[""])
-                } else if (utxo.assets["0"]) {
-                  lovelaceValue = BigInt(utxo.assets["0"])
-                }
-              }
-              
-              return sum + lovelaceValue
-            }, 0n)
-            
-            if (totalLovelace > 0n) {
-              balanceAda = (Number(totalLovelace) / 1_000_000).toFixed(6)
-              console.log('Refresh via Koios success:', balanceAda, 'ADA')
-            }
-          }
-        }
-      } catch (koiosError) {
-        console.warn('Koios refresh failed:', koiosError)
-      }
+      const { getWalletBalance } = await import('@/lib/wallet-balance')
+      const balanceResult = await getWalletBalance(wallet.api)
       
-      // Method 2: Try direct wallet API
-      if (balanceAda === '0.00') {
+      console.log('Refresh balance result:', balanceResult)
+      
+      let balanceAda = balanceResult.balance
+      
+      // If the main methods failed, try Koios as fallback
+      if (!balanceResult.success) {
         try {
-          const rawBalance = await wallet.api.getBalance()
+          console.log('Trying Koios for balance refresh fallback...')
+          const { initLucidWithKoios } = await import('@/lib/cardano-koios')
+          const lucid = await initLucidWithKoios()
           
-          if (rawBalance) {
-            if (typeof rawBalance === 'string') {
-              if (!/^[0-9a-fA-F]+$/.test(rawBalance) || rawBalance.length <= 10) {
-                const lovelaceNum = parseInt(rawBalance, 10)
-                if (!isNaN(lovelaceNum)) {
-                  balanceAda = (lovelaceNum / 1_000_000).toFixed(6)
-                }
-              }
-            } else if (typeof rawBalance === 'number') {
-              balanceAda = (rawBalance / 1_000_000).toFixed(6)
-            } else {
-              balanceAda = parseCardanoBalance(rawBalance)
-            }
+          if (lucid) {
+            lucid.selectWallet(wallet.api)
+            const walletInstance = lucid.wallet()
             
-            console.log('Refresh via direct API success:', balanceAda, 'ADA')
-          }
-        } catch (directError) {
-          console.warn('Direct API refresh failed:', directError)
-        }
-      }
-      
-      // Method 3: Alternative methods
-      if (balanceAda === '0.00') {
-        try {
-          if (wallet.api.getUtxos) {
-            const walletUtxos = await wallet.api.getUtxos()
-            
-            if (walletUtxos && walletUtxos.length > 0) {
-              let totalFromWallet = 0
-              for (const utxo of walletUtxos) {
-                if (utxo.amount) {
-                  totalFromWallet += parseInt(utxo.amount, 10) || 0
-                }
-              }
+            if (walletInstance) {
+              const utxos = await walletInstance.getUtxos()
               
-              if (totalFromWallet > 0) {
-                balanceAda = (totalFromWallet / 1_000_000).toFixed(6)
-                console.log('Refresh via alternative method success:', balanceAda, 'ADA')
+              if (utxos && utxos.length > 0) {
+                const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
+                  let lovelaceValue: bigint = 0n
+                  
+                  if (utxo.assets?.lovelace) {
+                    lovelaceValue = BigInt(utxo.assets.lovelace)
+                  } else if (utxo.assets?.[""]) {
+                    lovelaceValue = BigInt(utxo.assets[""])
+                  } else if (utxo.amount) {
+                    lovelaceValue = BigInt(utxo.amount)
+                  }
+                  
+                  return sum + lovelaceValue
+                }, 0n)
+                
+                if (totalLovelace > 0n) {
+                  balanceAda = (Number(totalLovelace) / 1_000_000).toFixed(6)
+                  console.log('Koios refresh fallback success:', balanceAda, 'ADA')
+                }
               }
             }
           }
-        } catch (altError) {
-          console.warn('Alternative refresh methods failed:', altError)
+        } catch (koiosError) {
+          console.warn('Koios refresh fallback failed:', koiosError)
+          // Keep the original error message
         }
-      }
-      
-      if (balanceAda === '0.00') {
-        balanceAda = '更新失敗'
       }
       
       setWallet(prev => ({ ...prev, balance: balanceAda }))
     } catch (error) {
-      console.error('Error refreshing balance:', error)
-      setWallet(prev => ({ ...prev, balance: 'エラー' }))
+      console.error('Error in balance refresh system:', error)
+      setWallet(prev => ({ ...prev, balance: 'リフレッシュエラー' }))
     }
   }, [wallet.api])
 

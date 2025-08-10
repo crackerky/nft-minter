@@ -30,16 +30,40 @@ export async function initLucidWithKoios() {
       throw new Error('Lucid Evolution requires browser environment')
     }
 
-    // Dynamic import to prevent SSR issues
-    const { Lucid, Koios } = await import('@lucid-evolution/lucid')
+    // Try to import Lucid Evolution with error handling
+    let Lucid: any, Koios: any
+    
+    try {
+      const lucidModule = await import('@lucid-evolution/lucid')
+      Lucid = lucidModule.Lucid
+      Koios = lucidModule.Koios
+      
+      console.log('Lucid module imported successfully', { 
+        hasLucid: !!Lucid, 
+        hasKoios: !!Koios,
+        moduleKeys: Object.keys(lucidModule)
+      })
+    } catch (importError) {
+      console.error('Failed to import Lucid Evolution:', importError)
+      throw new Error('Lucid Evolution library could not be loaded')
+    }
+
+    if (!Lucid || !Koios) {
+      throw new Error('Lucid or Koios constructor not found in module')
+    }
     
     // Koiosの公開エンドポイント（完全無料、APIキー不要）
     const koiosUrl = NETWORK === 'mainnet' 
       ? 'https://api.koios.rest/api/v1'
       : 'https://preprod.koios.rest/api/v1'
     
+    console.log('Creating Koios provider with URL:', koiosUrl)
+    const koiosProvider = new Koios(koiosUrl)
+    console.log('Koios provider created:', !!koiosProvider)
+    
+    console.log('Initializing Lucid with Koios provider...')
     lucidInstance = await Lucid(
-      new Koios(koiosUrl),
+      koiosProvider,
       NETWORK === 'mainnet' ? 'Mainnet' : 'Preprod'
     )
     
@@ -47,6 +71,16 @@ export async function initLucidWithKoios() {
   } catch (error) {
     console.error('Failed to initialize Lucid with Koios:', error)
     lucidInstance = null
+    
+    // Provide more specific error message
+    if (error instanceof Error) {
+      if (error.message.includes('could not be loaded')) {
+        throw new Error('Cardanoライブラリの読み込みに失敗しました。ページを再読み込みしてください。')
+      } else if (error.message.includes('not found in module')) {
+        throw new Error('Cardanoライブラリの初期化に問題があります。')
+      }
+    }
+    
     throw new Error('Koiosの初期化に失敗しました。ブラウザ環境とネットワーク接続を確認してください。')
   }
 
