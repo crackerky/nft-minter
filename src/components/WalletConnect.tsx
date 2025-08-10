@@ -116,20 +116,64 @@ export default function WalletConnect() {
                 <ArrowPathIcon className="w-4 h-4" />
               </button>
             </div>
-            <p className="font-medium text-lg text-green-600">{wallet.balance} ADA</p>
+            <div className="flex items-center gap-2">
+              <p className={`font-medium text-lg ${
+                wallet.balance?.includes('読み込み') || wallet.balance?.includes('連携') 
+                  ? 'text-blue-600' 
+                  : wallet.balance?.includes('エラー') || wallet.balance?.includes('失敗')
+                  ? 'text-red-600'
+                  : 'text-green-600'
+              }`}>
+                {wallet.balance} ADA
+              </p>
+              {(wallet.balance === '読み込み中...' || wallet.balance === '連携中...') && (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+              )}
+            </div>
           </div>
 
-          {wallet.balance && parseFloat(wallet.balance) < 5 && (
+          {/* 残高に基づく状態メッセージ */}
+          {wallet.balance?.includes('エラー') || wallet.balance?.includes('失敗') ? (
+            <div className="bg-red-50 border border-red-200 rounded-md p-3 flex items-start gap-2">
+              <ExclamationCircleIcon className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-red-800 text-sm font-medium">残高取得エラー</p>
+                <p className="text-red-700 text-xs mt-1">
+                  残高の取得に失敗しました。更新ボタンをクリックして再試行してください
+                </p>
+              </div>
+            </div>
+          ) : wallet.balance?.includes('読み込み') || wallet.balance?.includes('連携') ? (
+            <div className="bg-blue-50 border border-blue-200 rounded-md p-3 flex items-start gap-2">
+              <ExclamationCircleIcon className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-blue-800 text-sm font-medium">残高を取得中</p>
+                <p className="text-blue-700 text-xs mt-1">
+                  ウォレットとの通信中です。しばらくお待ちください
+                </p>
+              </div>
+            </div>
+          ) : wallet.balance && !isNaN(parseFloat(wallet.balance)) && parseFloat(wallet.balance) < 2 ? (
+            <div className="bg-red-50 border border-red-200 rounded-md p-3 flex items-start gap-2">
+              <ExclamationCircleIcon className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-red-800 text-sm font-medium">残高不足</p>
+                <p className="text-red-700 text-xs mt-1">
+                  NFTをミントするには最低2 ADA以上の残高が必要です
+                </p>
+              </div>
+            </div>
+          ) : wallet.balance && !isNaN(parseFloat(wallet.balance)) && parseFloat(wallet.balance) < 5 ? (
             <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3 flex items-start gap-2">
               <ExclamationCircleIcon className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
               <div>
                 <p className="text-yellow-800 text-sm font-medium">残高が少なくなっています</p>
                 <p className="text-yellow-700 text-xs mt-1">
-                  NFTをミントするには最低5 ADA程度の残高が推奨されます
+                  NFTをミントするには5 ADA程度の残高が推奨されます
                 </p>
               </div>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     )
