@@ -55,7 +55,7 @@ export function useWallet() {
     return availableWallets
   }, [])
 
-  const connectWallet = useCallback(async (walletName: string) => {
+  const connectWallet = useCallback(async (walletName: string, isManualConnection: boolean = false) => {
     if (typeof window === 'undefined') return
 
     setWallet(prev => ({ ...prev, connecting: true }))
@@ -64,7 +64,10 @@ export function useWallet() {
       const cardano = (window as any).cardano
       
       if (!cardano || !cardano[walletName]) {
-        throw new Error(`${walletName} ウォレットが見つかりません。ブラウザ拡張機能がインストールされていることを確認してください。`)
+        const errorMessage = isManualConnection 
+          ? `カスタムウォレット「${walletName}」が見つかりません。正しいウォレット名を確認し、ブラウザ拡張機能がインストールされていることを確認してください。`
+          : `${walletName} ウォレットが見つかりません。ブラウザ拡張機能がインストールされていることを確認してください。`
+        throw new Error(errorMessage)
       }
 
       const walletObj = cardano[walletName]
@@ -384,10 +387,66 @@ export function useWallet() {
     return () => clearInterval(interval)
   }, [checkWalletAvailability])
 
+  const connectManualWallet = useCallback(async (customWalletName: string) => {
+    // Validate wallet name format
+    const sanitizedName = customWalletName.toLowerCase().trim()
+    
+    if (!sanitizedName) {
+      throw new Error('ウォレット名を入力してください')
+    }
+    
+    if (!/^[a-zA-Z0-9_-]+$/.test(sanitizedName)) {
+      throw new Error('ウォレット名は英数字、ハイフン、アンダースコアのみ使用できます')
+    }
+    
+    console.log(`Attempting manual connection to: ${sanitizedName}`)
+    
+    // Try to connect with the custom wallet name
+    return await connectWallet(sanitizedName, true)
+  }, [connectWallet])
+
+  const checkCustomWallet = useCallback(async (walletName: string): Promise<{exists: boolean, enabled?: boolean, error?: string}> => {
+    if (typeof window === 'undefined') {
+      return { exists: false, error: 'ブラウザ環境が必要です' }
+    }
+    
+    const sanitizedName = walletName.toLowerCase().trim()
+    const cardano = (window as any).cardano
+    
+    if (!cardano || !cardano[sanitizedName]) {
+      return { 
+        exists: false, 
+        error: `${sanitizedName}ウォレットが見つかりません。ブラウザ拡張機能がインストールされていることを確認してください。` 
+      }
+    }
+    
+    const walletObj = cardano[sanitizedName]
+    
+    if (typeof walletObj.enable !== 'function') {
+      return { 
+        exists: false, 
+        error: `${sanitizedName}は有効なCardanoウォレットではありません。` 
+      }
+    }
+    
+    try {
+      const enabled = walletObj.isEnabled ? await walletObj.isEnabled() : false
+      return { exists: true, enabled }
+    } catch (error) {
+      return { 
+        exists: true, 
+        enabled: false, 
+        error: 'ウォレットの状態確認中にエラーが発生しました' 
+      }
+    }
+  }, [])
+
   return {
     wallet,
     availableWallets,
     connectWallet,
+    connectManualWallet,
+    checkCustomWallet,
     disconnectWallet,
     refreshBalance,
     checkWalletAvailability

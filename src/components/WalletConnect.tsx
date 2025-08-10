@@ -16,8 +16,20 @@ import {
 } from '@heroicons/react/24/outline'
 
 export default function WalletConnect() {
-  const { wallet, availableWallets, connectWallet, disconnectWallet, refreshBalance } = useWallet()
+  const { 
+    wallet, 
+    availableWallets, 
+    connectWallet, 
+    connectManualWallet,
+    checkCustomWallet,
+    disconnectWallet, 
+    refreshBalance 
+  } = useWallet()
   const [showWalletModal, setShowWalletModal] = useState(false)
+  const [showManualConnect, setShowManualConnect] = useState(false)
+  const [customWalletName, setCustomWalletName] = useState('')
+  const [customWalletStatus, setCustomWalletStatus] = useState<{exists: boolean, enabled?: boolean, error?: string} | null>(null)
+  const [checkingCustomWallet, setCheckingCustomWallet] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const handleConnect = async (walletName: string) => {
@@ -33,6 +45,38 @@ export default function WalletConnect() {
   const handleDisconnect = () => {
     disconnectWallet()
     toast.success('ウォレットを切断しました')
+  }
+
+  const handleManualConnect = async () => {
+    try {
+      await connectManualWallet(customWalletName)
+      setShowWalletModal(false)
+      setShowManualConnect(false)
+      setCustomWalletName('')
+      setCustomWalletStatus(null)
+      toast.success(`カスタムウォレット「${customWalletName}」に接続しました`)
+    } catch (error) {
+      toast.error(`手動接続に失敗: ${error instanceof Error ? error.message : '不明なエラー'}`)
+    }
+  }
+
+  const handleCheckCustomWallet = async () => {
+    if (!customWalletName.trim()) {
+      setCustomWalletStatus({ exists: false, error: 'ウォレット名を入力してください' })
+      return
+    }
+
+    setCheckingCustomWallet(true)
+    try {
+      const status = await checkCustomWallet(customWalletName)
+      setCustomWalletStatus(status)
+    } catch (error) {
+      setCustomWalletStatus({ 
+        exists: false, 
+        error: error instanceof Error ? error.message : 'チェック中にエラーが発生しました' 
+      })
+    }
+    setCheckingCustomWallet(false)
   }
 
   const copyAddress = async () => {
@@ -268,34 +312,131 @@ export default function WalletConnect() {
               接続したいウォレットを選択してください
             </div>
             
-            <div className="space-y-3">
-              {availableWallets.map((walletName) => (
-                <button
-                  key={walletName}
-                  onClick={() => handleConnect(walletName)}
-                  className="w-full p-4 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-blue-300 transition-all text-left group"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-medium text-gray-900 group-hover:text-blue-600">
-                        {formatWalletName(walletName)}
+            {!showManualConnect ? (
+              <>
+                <div className="space-y-3">
+                  {availableWallets.map((walletName) => (
+                    <button
+                      key={walletName}
+                      onClick={() => handleConnect(walletName)}
+                      className="w-full p-4 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-blue-300 transition-all text-left group"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-medium text-gray-900 group-hover:text-blue-600">
+                            {formatWalletName(walletName)}
+                          </div>
+                          <div className="text-sm text-gray-500">
+                            {walletName === 'nami' && '軽量で使いやすいウォレット'}
+                            {walletName === 'eternl' && '高機能なマルチ通貨ウォレット'}
+                            {walletName === 'yoroi' && 'Emurgo公式ウォレット'}
+                            {walletName === 'flint' && 'モバイル対応ウォレット'}
+                            {walletName === 'lace' && 'IOG公式の次世代ウォレット'}
+                            {walletName === 'begin' && 'シンプルで美しいウォレット'}
+                            {walletName === 'nufi' && 'DeFi機能を重視したウォレット'}
+                            {!['nami', 'eternl', 'yoroi', 'flint', 'lace', 'begin', 'nufi'].includes(walletName) && `${formatWalletName(walletName)}ウォレット`}
+                          </div>
+                        </div>
+                        <ChevronRightIcon className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
                       </div>
-                      <div className="text-sm text-gray-500">
-                        {walletName === 'nami' && '軽量で使いやすいウォレット'}
-                        {walletName === 'eternl' && '高機能なマルチ通貨ウォレット'}
-                        {walletName === 'yoroi' && 'Emurgo公式ウォレット'}
-                        {walletName === 'flint' && 'モバイル対応ウォレット'}
-                        {walletName === 'lace' && 'IOG公式の次世代ウォレット'}
-                        {walletName === 'begin' && 'シンプルで美しいウォレット'}
-                        {walletName === 'nufi' && 'DeFi機能を重視したウォレット'}
-                        {!['nami', 'eternl', 'yoroi', 'flint', 'lace', 'begin', 'nufi'].includes(walletName) && `${formatWalletName(walletName)}ウォレット`}
-                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-gray-200">
+                  <button
+                    onClick={() => setShowManualConnect(true)}
+                    className="w-full p-3 border-2 border-dashed border-gray-300 rounded-lg hover:border-blue-400 hover:bg-blue-50 transition-all text-center"
+                  >
+                    <div className="text-gray-600 hover:text-blue-600">
+                      <div className="font-medium">カスタムウォレット</div>
+                      <div className="text-xs mt-1">未対応のウォレットを手動で接続</div>
                     </div>
-                    <ChevronRightIcon className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-medium text-gray-900">カスタムウォレット接続</h4>
+                  <button
+                    onClick={() => {
+                      setShowManualConnect(false)
+                      setCustomWalletName('')
+                      setCustomWalletStatus(null)
+                    }}
+                    className="text-gray-500 hover:text-gray-700"
+                  >
+                    ← 戻る
+                  </button>
+                </div>
+
+                <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3">
+                  <p className="text-yellow-800 text-sm">
+                    <strong>注意:</strong> カスタムウォレット接続は上級者向けです。正しいウォレット名を入力してください。
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    ウォレット名
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={customWalletName}
+                      onChange={(e) => {
+                        setCustomWalletName(e.target.value)
+                        setCustomWalletStatus(null)
+                      }}
+                      placeholder="例: typhon, gerowallet"
+                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      onClick={handleCheckCustomWallet}
+                      disabled={checkingCustomWallet || !customWalletName.trim()}
+                      className="px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {checkingCustomWallet ? '確認中...' : '確認'}
+                    </button>
                   </div>
-                </button>
-              ))}
-            </div>
+                </div>
+
+                {customWalletStatus && (
+                  <div className={`p-3 rounded-md ${
+                    customWalletStatus.exists 
+                      ? 'bg-green-50 border border-green-200' 
+                      : 'bg-red-50 border border-red-200'
+                  }`}>
+                    {customWalletStatus.exists ? (
+                      <div>
+                        <p className="text-green-800 text-sm font-medium">
+                          ✅ ウォレットが見つかりました
+                        </p>
+                        {customWalletStatus.enabled !== undefined && (
+                          <p className="text-green-700 text-xs mt-1">
+                            状態: {customWalletStatus.enabled ? 'すでに許可済み' : '接続許可が必要'}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-red-800 text-sm">
+                        ❌ {customWalletStatus.error}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {customWalletStatus?.exists && (
+                  <button
+                    onClick={handleManualConnect}
+                    className="w-full bg-blue-600 text-white py-3 px-4 rounded-md hover:bg-blue-700 transition-colors font-medium"
+                  >
+                    「{customWalletName}」に接続
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="mt-4 p-3 bg-blue-50 rounded-lg">
               <p className="text-blue-800 text-xs">
