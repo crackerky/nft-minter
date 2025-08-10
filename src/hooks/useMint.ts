@@ -72,7 +72,8 @@ export function useMint() {
   const mintNFT = useCallback(async (
     walletApi: any, 
     nftData: MintNFTData,
-    ipfsApiKey: string
+    ipfsApiKey: string,
+    blockfrostApiKey?: string
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
@@ -88,7 +89,7 @@ export function useMint() {
       }
 
       const assetName = nftData.name.replace(/[^a-zA-Z0-9]/g, '')
-      const result = await mintSingleNFT(walletApi, assetName, metadata)
+      const result = await mintSingleNFT(walletApi, assetName, metadata, blockfrostApiKey)
       
       setState(prev => ({ ...prev, result, minting: false }))
       return result
@@ -102,7 +103,8 @@ export function useMint() {
   const mintBatchNFTsFunc = useCallback(async (
     walletApi: any,
     nftDataArray: MintNFTData[],
-    ipfsApiKey: string
+    ipfsApiKey: string,
+    blockfrostApiKey?: string
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
@@ -125,7 +127,7 @@ export function useMint() {
         })
       )
 
-      const result = await mintBatchNFTs(walletApi, nftsWithMetadata)
+      const result = await mintBatchNFTs(walletApi, nftsWithMetadata, blockfrostApiKey)
       
       setState(prev => ({ ...prev, result, minting: false }))
       return result

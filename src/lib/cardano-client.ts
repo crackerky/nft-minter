@@ -103,9 +103,10 @@ export function createNFTMetadata(
 export async function mintSingleNFT(
   walletApi: any,
   assetName: string,
-  metadata: NFTMetadata
+  metadata: NFTMetadata,
+  blockfrostApiKey?: string
 ): Promise<MintResult> {
-  const lucid = await initLucid()
+  const lucid = await initLucid(blockfrostApiKey)
   const { fromText } = await import('lucid-cardano')
   
   lucid.selectWallet(walletApi)
@@ -128,8 +129,22 @@ export async function mintSingleNFT(
     throw new Error('Failed to get wallet information. Please ensure your wallet is properly connected.')
   }
 
-  const currentSlot = await lucid.currentSlot()
-  const validUntil = currentSlot + 10000
+  // Blockfrostなしの場合は、適当な将来のスロットを使用
+  let currentSlot: number
+  let validUntil: number
+  
+  try {
+    currentSlot = await lucid.currentSlot()
+    validUntil = currentSlot + 10000
+  } catch (error) {
+    console.warn('Could not get current slot from network, using fallback calculation')
+    // Cardanoエポック開始時刻からの経過時間でスロットを計算
+    const now = Date.now()
+    const cardanoStartTime = 1506203091000 // 2017-09-23T21:44:51Z
+    const slotLength = 1000 // 1秒 = 1スロット
+    currentSlot = Math.floor((now - cardanoStartTime) / slotLength)
+    validUntil = currentSlot + 10000 // 約2.7時間後
+  }
   
   const mintingPolicy = lucid.utils.nativeScriptFromJson({
     type: 'all',
@@ -185,15 +200,29 @@ export async function mintSingleNFT(
 
 export async function mintBatchNFTs(
   walletApi: any,
-  nfts: Array<{ assetName: string; metadata: NFTMetadata }>
+  nfts: Array<{ assetName: string; metadata: NFTMetadata }>,
+  blockfrostApiKey?: string
 ): Promise<MintResult> {
-  const lucid = await initLucid()
+  const lucid = await initLucid(blockfrostApiKey)
   const { fromText } = await import('lucid-cardano')
   
   lucid.selectWallet(walletApi)
 
-  const currentSlot = await lucid.currentSlot()
-  const validUntil = currentSlot + 10000
+  // Blockfrostなしの場合は、適当な将来のスロットを使用
+  let currentSlot: number
+  let validUntil: number
+  
+  try {
+    currentSlot = await lucid.currentSlot()
+    validUntil = currentSlot + 10000
+  } catch (error) {
+    console.warn('Could not get current slot from network, using fallback calculation')
+    const now = Date.now()
+    const cardanoStartTime = 1506203091000
+    const slotLength = 1000
+    currentSlot = Math.floor((now - cardanoStartTime) / slotLength)
+    validUntil = currentSlot + 10000
+  }
   
   const mintingPolicy = lucid.utils.nativeScriptFromJson({
     type: 'all',

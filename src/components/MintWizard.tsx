@@ -141,7 +141,7 @@ export default function MintWizard() {
         } as any
       }
       
-      const result = await mintNFT(wallet.api, mintData, ipfsApiKey)
+      const result = await mintNFT(wallet.api, mintData, ipfsApiKey, blockfrostApiKey)
       toast.success(`NFTが正常にミントされました！ TX: ${result.txHash}`)
       
       // フォームをリセット
