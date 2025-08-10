@@ -6,9 +6,8 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  // Temporarily disable static export due to WASM loading issues
-  // output: 'export',
-  // trailingSlash: true,
+  output: 'export',
+  trailingSlash: true,
   images: {
     unoptimized: true,
   },
@@ -38,6 +37,25 @@ const nextConfig = {
       asyncWebAssembly: true,
       topLevelAwait: true,
       layers: true,
+    }
+
+    // Handle WASM files explicitly
+    config.module.rules.push({
+      test: /\.wasm$/,
+      type: 'asset/resource',
+      generator: {
+        filename: 'static/wasm/[name].[hash][ext]'
+      }
+    })
+
+    // External WASM-dependent modules for SSR to prevent loading issues
+    if (isServer) {
+      config.externals = config.externals || []
+      config.externals.push({
+        '@lucid-evolution/lucid': 'commonjs @lucid-evolution/lucid',
+        '@anastasia-labs/cardano-multiplatform-lib-browser': 'commonjs @anastasia-labs/cardano-multiplatform-lib-browser',
+        '@emurgo/cardano-message-signing-browser': 'commonjs @emurgo/cardano-message-signing-browser'
+      })
     }
 
     return config
