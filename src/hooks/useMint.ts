@@ -1,9 +1,23 @@
 import { useState, useCallback } from 'react'
-// Koiosを使用（APIキー不要）
-import { mintSingleNFT, estimateTransactionFee, NFTMetadata, MintResult } from '@/lib/cardano-koios'
-// 旧バージョンも残しておく（将来的に切り替え可能）
-// import { mintSingleNFT, mintBatchNFTs, estimateTransactionFee, NFTMetadata, MintResult } from '@/lib/cardano-client'
 import { uploadToIPFS, pinIPFSHash } from '@/lib/blockfrost'
+import { useWallet } from './useWallet'
+
+// Updated types for new API approach
+export interface NFTMetadata {
+  name: string
+  description: string
+  image: string
+  traits?: { [key: string]: string | number }
+  mediaType?: string
+}
+
+export interface MintResult {
+  success: boolean
+  txHash?: string
+  message: string
+  explorerUrl?: string
+  nftDetails?: NFTMetadata
+}
 
 export interface MintState {
   minting: boolean
@@ -62,9 +76,31 @@ export function useMint() {
     setState(prev => ({ ...prev, estimating: true, error: null }))
     
     try {
-      const fee = await estimateTransactionFee(walletApi, nftCount)
-      setState(prev => ({ ...prev, estimatedFee: fee, estimating: false }))
-      return fee
+      // NFT mint fee estimation via API
+      const changeAddress = await walletApi.getChangeAddress()
+      
+      const response = await fetch('/.netlify/functions/mint-nft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          walletAddress: changeAddress,
+          nftMetadata: {
+            name: 'EstimateTest',
+            description: 'Fee estimation',
+            image: 'ipfs://test'
+          }
+        })
+      })
+      
+      if (!response.ok) {
+        throw new Error(`Fee estimation failed: ${response.status}`)
+      }
+      
+      const data = await response.json()
+      const estimatedFeeAda = data.transactionData?.estimatedFee?.ada || 0.7
+      
+      setState(prev => ({ ...prev, estimatedFee: estimatedFeeAda, estimating: false }))
+      return estimatedFeeAda
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to estimate fee'
       setState(prev => ({ ...prev, error: errorMessage, estimating: false }))
@@ -90,12 +126,63 @@ export function useMint() {
         mediaType: nftData.image.type
       }
 
-      const assetName = nftData.name.replace(/[^a-zA-Z0-9]/g, '')
-      // Koios版は APIキー不要
-      const result = await mintSingleNFT(walletApi, assetName, metadata)
+      // Step 1: Build transaction via API
+      const changeAddress = await walletApi.getChangeAddress()
       
-      setState(prev => ({ ...prev, result, minting: false }))
-      return result
+      const buildResponse = await fetch('/.netlify/functions/mint-nft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          walletAddress: changeAddress,
+          nftMetadata: metadata
+        })
+      })
+      
+      if (!buildResponse.ok) {
+        throw new Error(`Transaction building failed: ${buildResponse.status}`)
+      }
+      
+      const buildData = await buildResponse.json()
+      
+      if (!buildData.success) {
+        throw new Error(buildData.error || 'Transaction building failed')
+      }
+      
+      console.log('Transaction built successfully, requesting signature...')
+      
+      // Step 2: Sign transaction with user's wallet
+      // NOTE: This is a simplified approach - real implementation would need proper transaction CBOR
+      const signedTxHex = await walletApi.signTx(buildData.transactionData.cbor || '', true)
+      
+      // Step 3: Submit signed transaction
+      const submitResponse = await fetch('/.netlify/functions/mint-nft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          signedTransaction: signedTxHex
+        })
+      })
+      
+      if (!submitResponse.ok) {
+        throw new Error(`Transaction submission failed: ${submitResponse.status}`)
+      }
+      
+      const result = await submitResponse.json()
+      
+      if (!result.success) {
+        throw new Error(result.error || 'Transaction submission failed')
+      }
+      
+      const mintResult: MintResult = {
+        success: true,
+        txHash: result.txHash,
+        message: result.message,
+        explorerUrl: result.explorerUrl,
+        nftDetails: metadata
+      }
+      
+      setState(prev => ({ ...prev, result: mintResult, minting: false }))
+      return mintResult
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to mint NFT'
       setState(prev => ({ ...prev, error: errorMessage, minting: false }))

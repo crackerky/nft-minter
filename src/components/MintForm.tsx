@@ -91,14 +91,21 @@ export default function MintForm() {
         } as any
       }
       
-      const result = await mintNFT(wallet.api, mintData)
-      toast.success(`NFT minted successfully! TX: ${result.txHash}`)
+      const result = await mintNFT(wallet.api, mintData, process.env.NEXT_PUBLIC_IPFS_API_KEY || 'ipfsmiJuddiQG93uUEql1V032mEoX6LHoSZG')
       
-      setFormData({
-        name: '',
-        description: '',
-        traits: {}
-      })
+      if (result.success) {
+        toast.success(`NFT minted successfully! TX: ${result.txHash}`)
+        
+        // Clear form on success
+        setFormData({
+          name: '',
+          description: '',
+          traits: {}
+        })
+        setManualIPFS('')
+      } else {
+        throw new Error(result.message || 'Minting failed')
+      }
     } catch (error) {
       toast.error(`Minting failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
     }
