@@ -140,69 +140,58 @@ export function useWallet() {
         throw new Error('ウォレットアドレスの取得に失敗しました')
       }
       
-      // 残高を取得（信頼性の高い専用ライブラリを使用）
+      // 残高を取得（API webhook経由で Koios を使用、APIキー不要）
       let balanceAda = '読み込み中...'
       
-      console.log('Starting reliable balance retrieval process...')
+      console.log('Starting API-based balance retrieval process...')
       
       try {
-        const { getWalletBalance } = await import('@/lib/wallet-balance')
-        const balanceResult = await getWalletBalance(api)
+        // まずウォレットアドレスを取得
+        const changeAddressHex = await api.getChangeAddress()
         
-        console.log('Balance result:', balanceResult)
+        // API経由でバランス取得（Koios使用、APIキー不要）
+        const response = await fetch('/api/wallet-balance', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            walletAddress: changeAddressHex
+          })
+        })
         
-        if (balanceResult.success) {
-          balanceAda = balanceResult.balance
-          console.log(`Balance retrieved successfully via ${balanceResult.method}:`, balanceAda, 'ADA')
-        } else {
-          balanceAda = balanceResult.balance // Will show appropriate error message
-          console.log(`Balance retrieval failed via ${balanceResult.method}`)
-        }
-        
-        // Only try Koios as a secondary method if the primary failed
-        if (!balanceResult.success && balanceResult.method !== 'getUtxos') {
-          try {
-            console.log('Trying Koios as fallback method...')
-            const { initLucidWithKoios } = await import('@/lib/cardano-koios')
-            const lucid = await initLucidWithKoios()
-            
-            if (lucid) {
-              lucid.selectWallet(api)
-              const walletInstance = lucid.wallet()
-              
-              if (walletInstance) {
-                const utxos = await walletInstance.getUtxos()
-                
-                if (utxos && utxos.length > 0) {
-                  const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
-                    let lovelaceValue: bigint = 0n
-                    
-                    if (utxo.assets?.lovelace) {
-                      lovelaceValue = BigInt(utxo.assets.lovelace)
-                    } else if (utxo.assets?.[""]) {
-                      lovelaceValue = BigInt(utxo.assets[""])
-                    } else if (utxo.amount) {
-                      lovelaceValue = BigInt(utxo.amount)
-                    }
-                    
-                    return sum + lovelaceValue
-                  }, 0n)
-                  
-                  if (totalLovelace > 0n) {
-                    balanceAda = (Number(totalLovelace) / 1_000_000).toFixed(6)
-                    console.log('Koios fallback success:', balanceAda, 'ADA')
-                  }
-                }
-              }
-            }
-          } catch (koiosError) {
-            console.warn('Koios fallback failed:', koiosError)
-            // Keep the original error message from wallet-balance
+        if (response.ok) {
+          const balanceData = await response.json()
+          if (balanceData.success) {
+            balanceAda = balanceData.balance
+            console.log('Balance retrieved successfully via API (Koios):', balanceAda, 'ADA')
+          } else {
+            throw new Error(balanceData.message || 'API balance fetch failed')
           }
+        } else {
+          throw new Error(`API request failed: ${response.status}`)
         }
-      } catch (error) {
-        console.error('Balance retrieval system failed:', error)
-        balanceAda = 'システムエラー'
+      } catch (apiError) {
+        console.warn('API balance fetch failed, falling back to local method:', apiError)
+        
+        // Fallback to the original reliable balance method
+        try {
+          const { getWalletBalance } = await import('@/lib/wallet-balance')
+          const balanceResult = await getWalletBalance(api)
+          
+          console.log('Fallback balance result:', balanceResult)
+          
+          if (balanceResult.success) {
+            balanceAda = balanceResult.balance
+            console.log(`Balance retrieved successfully via fallback ${balanceResult.method}:`, balanceAda, 'ADA')
+          } else {
+            balanceAda = balanceResult.balance // Will show appropriate error message
+            console.log(`Balance retrieval failed via fallback ${balanceResult.method}`)
+          }
+        } catch (fallbackError) {
+          console.error('Both API and fallback balance retrieval failed:', fallbackError)
+          balanceAda = 'バランス取得エラー'
+        }
       }
 
       // Get additional wallet information for better CIP-30 compliance
