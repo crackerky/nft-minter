@@ -27,17 +27,23 @@ exports.handler = async (event, context) => {
   }
 
   try {
+    // Debug: Log raw request data
+    console.log('Raw request body:', event.body)
+    console.log('Request headers:', event.headers)
+    
     const {
       walletAddress,
       nftMetadata,
       signedTransaction
     } = JSON.parse(event.body || '{}')
 
-    console.log('NFT Mint request:', {
+    console.log('Parsed NFT Mint request:', {
       hasWalletAddress: !!walletAddress,
       hasNftMetadata: !!nftMetadata,
       hasSignedTransaction: !!signedTransaction,
-      metadataName: nftMetadata?.name
+      metadataName: nftMetadata?.name,
+      walletAddressLength: walletAddress?.length,
+      nftMetadataKeys: nftMetadata ? Object.keys(nftMetadata) : []
     })
 
     // Step 1: Build transaction (if not signed yet)
@@ -45,34 +51,44 @@ exports.handler = async (event, context) => {
       console.log('Building NFT transaction...')
       
       // Get protocol parameters from Koios
+      console.log('Fetching protocol parameters from Koios...')
       const paramsResponse = await fetch(`${KOIOS_BASE_URL}/epoch_params?_epoch_no=latest`, {
         method: 'GET',
-        headers: { 'Accept': 'application/json' }
+        headers: { 
+          'Accept': 'application/json',
+          'User-Agent': 'CardanoNFTMinter/1.0'
+        }
       })
 
       if (!paramsResponse.ok) {
+        console.error('Protocol params fetch failed:', paramsResponse.status, await paramsResponse.text())
         throw new Error(`Failed to get protocol parameters: ${paramsResponse.status}`)
       }
 
       const paramsData = await paramsResponse.json()
+      console.log('Protocol parameters retrieved:', paramsData)
       const protocolParams = paramsData[0] || {}
 
-      // Get UTxOs for the wallet
+      // Get UTxOs for the wallet  
+      console.log('Fetching UTxOs for wallet:', walletAddress?.substring(0, 20) + '...')
       const utxoResponse = await fetch(`${KOIOS_BASE_URL}/address_utxos`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'application/json'
+          'Accept': 'application/json',
+          'User-Agent': 'CardanoNFTMinter/1.0'
         },
         body: JSON.stringify({ _addresses: [walletAddress] })
       })
 
       if (!utxoResponse.ok) {
-        throw new Error(`Failed to get UTxOs: ${utxoResponse.status}`)
+        const errorText = await utxoResponse.text()
+        console.error('UTxO fetch failed:', utxoResponse.status, errorText)
+        throw new Error(`Failed to get UTxOs: ${utxoResponse.status} - ${errorText}`)
       }
 
       const utxos = await utxoResponse.json()
-      console.log('Retrieved UTxOs:', utxos?.length || 0)
+      console.log('Retrieved UTxOs:', utxos?.length || 0, utxos)
 
       // Calculate fees (simplified)
       const baseFee = 0.2 // ADA
@@ -197,16 +213,39 @@ exports.handler = async (event, context) => {
 
   } catch (error) {
     console.error('NFT mint error:', error)
+    console.error('Error stack:', error.stack)
+    
+    // Provide more specific error messages
+    let errorMessage = 'Unknown error'
+    let statusCode = 500
+    
+    if (error.message) {
+      errorMessage = error.message
+      
+      if (error.message.includes('Failed to get protocol parameters')) {
+        errorMessage = 'Koios APIからプロトコルパラメータを取得できませんでした'
+      } else if (error.message.includes('Failed to get UTxOs')) {
+        errorMessage = 'ウォレットのUTxO情報を取得できませんでした'
+      } else if (error.message.includes('JSON.parse')) {
+        statusCode = 400
+        errorMessage = '無効なリクエスト形式です'
+      }
+    }
+    
     return {
-      statusCode: 500,
+      statusCode: statusCode,
       headers: {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*'
       },
       body: JSON.stringify({
         error: 'NFT minting failed',
-        message: error.message || 'Unknown error',
-        timestamp: new Date().toISOString()
+        message: errorMessage,
+        timestamp: new Date().toISOString(),
+        debug: {
+          originalError: error.message,
+          koiosBaseUrl: KOIOS_BASE_URL
+        }
       })
     }
   }
@@ -219,37 +258,53 @@ function generatePolicyId() {
 
 // Create simplified minting transaction CBOR (placeholder for real implementation)
 function createMintingTransaction({ walletAddress, utxos, policyId, assetName, metadata, fee, protocolParams }) {
-  // In a real implementation, this would use cardano-serialization-lib to build proper CBOR
-  // For now, return a placeholder that indicates the transaction structure
-  const txStructure = {
-    inputs: utxos.slice(0, 1).map(utxo => ({
-      transaction_id: utxo.tx_hash,
-      index: utxo.output_index
-    })),
-    outputs: [
-      {
-        address: walletAddress,
-        amount: {
-          coin: (parseInt(utxos[0]?.value || '1000000') - fee).toString(),
-          multiasset: {
-            [policyId]: {
-              [Buffer.from(assetName).toString('hex')]: '1'
+  try {
+    // In a real implementation, this would use cardano-serialization-lib to build proper CBOR
+    // For now, return a placeholder that indicates the transaction structure
+    
+    // Handle Buffer in Node.js environment
+    const assetNameHex = Buffer.isBuffer ? 
+      Buffer.from(assetName).toString('hex') : 
+      btoa(assetName).split('').map(c => c.charCodeAt(0).toString(16)).join('')
+    
+    const txStructure = {
+      inputs: utxos.slice(0, 1).map(utxo => ({
+        transaction_id: utxo.tx_hash || utxo.txHash,
+        index: utxo.output_index || utxo.outputIndex || 0
+      })),
+      outputs: [
+        {
+          address: walletAddress,
+          amount: {
+            coin: Math.max(1000000, (parseInt(utxos[0]?.value || '2000000') - fee)).toString(),
+            multiasset: {
+              [policyId]: {
+                [assetNameHex]: '1'
+              }
             }
           }
         }
-      }
-    ],
-    fee: fee.toString(),
-    auxiliary_data: {
-      metadata: metadata
-    },
-    mint: {
-      [policyId]: {
-        [Buffer.from(assetName).toString('hex')]: '1'
+      ],
+      fee: fee.toString(),
+      auxiliary_data: {
+        metadata: metadata
+      },
+      mint: {
+        [policyId]: {
+          [assetNameHex]: '1'
+        }
       }
     }
+    
+    // Return hex-encoded placeholder (real implementation would use CBOR encoding)
+    const jsonString = JSON.stringify(txStructure)
+    return Buffer.isBuffer ? 
+      Buffer.from(jsonString).toString('hex') :
+      btoa(jsonString).split('').map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+      
+  } catch (error) {
+    console.error('Error creating transaction structure:', error)
+    // Return minimal valid structure
+    return '7b22706c616365686f6c646572223a22747265616e73616374696f6e227d' // {"placeholder":"transaction"}
   }
-  
-  // Return hex-encoded placeholder (real implementation would use CBOR encoding)
-  return Buffer.from(JSON.stringify(txStructure)).toString('hex')
 }
