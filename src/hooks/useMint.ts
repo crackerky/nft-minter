@@ -79,7 +79,12 @@ export function useMint() {
       // NFT mint fee estimation via API
       const changeAddress = await walletApi.getChangeAddress()
       
-      const response = await fetch('/.netlify/functions/mint-nft', {
+      // Use API route for both dev and production
+      const apiUrl = process.env.NODE_ENV === 'production' 
+        ? '/.netlify/functions/mint-nft'
+        : '/api/mint-nft'
+      
+      const response = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -129,7 +134,12 @@ export function useMint() {
       // Step 1: Build transaction via API
       const changeAddress = await walletApi.getChangeAddress()
       
-      const buildResponse = await fetch('/.netlify/functions/mint-nft', {
+      // Use API route for both dev and production
+      const apiUrl = process.env.NODE_ENV === 'production' 
+        ? '/.netlify/functions/mint-nft'
+        : '/api/mint-nft'
+      
+      const buildResponse = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -155,7 +165,7 @@ export function useMint() {
       const signedTxHex = await walletApi.signTx(buildData.transactionData.cbor || '', true)
       
       // Step 3: Submit signed transaction
-      const submitResponse = await fetch('/.netlify/functions/mint-nft', {
+      const submitResponse = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

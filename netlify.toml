@@ -18,7 +18,12 @@
 
 [[redirects]]
   from = "/api/wallet-balance"
-  to = "/.netlify/functions/wallet-balance-simple"
+  to = "/.netlify/functions/wallet-balance-debug"
+  status = 200
+
+[[redirects]]
+  from = "/api/mint-nft"
+  to = "/.netlify/functions/mint-nft"
   status = 200
 
 [[redirects]]
