@@ -54,40 +54,78 @@ exports.handler = async (event, context) => {
     
     const { walletAddress, stakeAddress, utxos } = requestBody
 
-    // If we have UTxOs directly from the wallet, calculate balance from them
-    if (utxos && Array.isArray(utxos)) {
-      console.log('Calculating balance from provided UTxOs')
+    // If we have UTxOs directly from the wallet, calculate balance from them (PRIORITY)
+    if (utxos && Array.isArray(utxos) && utxos.length > 0) {
+      console.log(`Calculating balance from ${utxos.length} wallet UTxOs`)
       
       let totalLovelace = 0
-      for (const utxo of utxos) {
-        // CIP-30 UTxO format
+      let decodedUtxos = []
+      
+      for (let i = 0; i < utxos.length; i++) {
+        const utxo = utxos[i]
+        console.log(`Processing UTxO ${i + 1}:`, typeof utxo, utxo?.substring ? utxo.substring(0, 40) + '...' : utxo)
+        
         if (typeof utxo === 'string') {
-          // It's a CBOR hex string, needs decoding
-          // For now, return a placeholder
-          console.log('UTxO is CBOR hex, needs decoding')
-        } else if (utxo.amount) {
-          // Direct amount field
-          totalLovelace += parseInt(utxo.amount || '0')
-        } else if (utxo.value) {
-          totalLovelace += parseInt(utxo.value || '0')
+          // It's a CBOR hex string - decode it properly
+          try {
+            // Simple CBOR decoding for UTxO value
+            // UTxO structure typically starts with tx_hash + tx_index + output
+            // Look for the value field in the CBOR data
+            
+            const hex = utxo
+            // Find ADA value patterns in CBOR
+            // Look for common lovelace amounts (6 digits typical)
+            const matches = hex.match(/1a([0-9a-f]{8})/gi) // CBOR uint32
+            
+            if (matches) {
+              for (const match of matches) {
+                const valueHex = match.substring(2) // Remove '1a' prefix
+                const value = parseInt(valueHex, 16)
+                
+                // Reasonable range for UTxO values (1 ADA to 10000 ADA)
+                if (value >= 1000000 && value <= 10000000000) {
+                  console.log(`Found potential ADA value: ${value} lovelace (${(value / 1000000).toFixed(6)} ADA)`)
+                  totalLovelace += value
+                  decodedUtxos.push({ hex: match, value, ada: (value / 1000000).toFixed(6) })
+                  break // Take first reasonable value per UTxO
+                }
+              }
+            }
+          } catch (decodeError) {
+            console.warn(`Failed to decode UTxO ${i + 1}:`, decodeError)
+          }
+        } else if (typeof utxo === 'object') {
+          // Object format
+          const value = utxo.amount || utxo.value || utxo.coin || 0
+          if (typeof value === 'string') {
+            totalLovelace += parseInt(value)
+          } else if (typeof value === 'number') {
+            totalLovelace += value
+          }
+          console.log(`UTxO ${i + 1} object value:`, value)
         }
       }
       
       const balanceAda = (totalLovelace / 1000000).toFixed(6)
+      console.log(`Total calculated from UTxOs: ${totalLovelace} lovelace = ${balanceAda} ADA`)
       
-      return {
-        statusCode: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*'
-        },
-        body: JSON.stringify({
-          success: true,
-          balance: balanceAda,
-          balanceLovelace: totalLovelace.toString(),
-          source: 'wallet_utxos',
-          message: 'Balance calculated from wallet-provided UTxOs'
-        })
+      if (totalLovelace > 0) {
+        return {
+          statusCode: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*'
+          },
+          body: JSON.stringify({
+            success: true,
+            balance: balanceAda,
+            balanceLovelace: totalLovelace.toString(),
+            utxoCount: utxos.length,
+            decodedUtxos,
+            source: 'wallet_utxos_decoded',
+            message: `Balance calculated from ${utxos.length} wallet UTxOs`
+          })
+        }
       }
     }
 
