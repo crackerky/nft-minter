@@ -202,10 +202,10 @@ export function useWallet() {
           console.warn('Could not get direct balance:', e)
         }
         
-        // API経由でバランス取得（改善版）
+        // API経由でバランス取得（シンプル版 - CBOR解析なし）
         // Netlify Functionsのエンドポイントを使用
         const apiUrl = process.env.NODE_ENV === 'production' 
-          ? '/.netlify/functions/wallet-balance-v2'
+          ? '/.netlify/functions/wallet-balance-simple'
           : '/api/wallet-balance'
         
         console.log('Calling balance API with collected data...')
@@ -217,9 +217,8 @@ export function useWallet() {
           },
           body: JSON.stringify({
             walletAddress,
-            stakeAddress,
-            utxos: utxos ? utxos.slice(0, 10) : null, // Send first 10 UTxOs for size limit
-            directBalance
+            stakeAddress
+            // Removed: utxos and directBalance - avoid CBOR parsing entirely
           })
         })
         
