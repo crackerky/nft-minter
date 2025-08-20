@@ -205,7 +205,7 @@ export function useWallet() {
         // API経由でバランス取得（シンプル版 - CBOR解析なし）
         // Netlify Functionsのエンドポイントを使用
         const apiUrl = process.env.NODE_ENV === 'production' 
-          ? '/.netlify/functions/wallet-balance-simple'
+          ? '/.netlify/functions/wallet-balance-debug'
           : '/api/wallet-balance'
         
         console.log('Calling balance API with collected data...')
