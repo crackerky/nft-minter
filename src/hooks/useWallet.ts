@@ -172,7 +172,12 @@ export function useWallet() {
         console.log('Processed wallet address:', walletAddress)
         
         // API経由でバランス取得（Koios使用、APIキー不要）
-        const response = await fetch('/api/wallet-balance', {
+        // Netlify Functionsのエンドポイントを使用
+        const apiUrl = process.env.NODE_ENV === 'production' 
+          ? '/.netlify/functions/wallet-balance'
+          : '/api/wallet-balance'
+        
+        const response = await fetch(apiUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
