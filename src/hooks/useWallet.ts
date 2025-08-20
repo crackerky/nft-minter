@@ -146,36 +146,69 @@ export function useWallet() {
       console.log('Starting API-based balance retrieval process...')
       
       try {
-        // ウォレットアドレスを取得（CIP-30標準）
-        const changeAddressData = await api.getChangeAddress()
-        console.log('Raw change address from wallet:', changeAddressData)
+        // CIP-30標準で複数の情報を取得
+        console.log('Getting wallet information via CIP-30...')
         
-        // アドレスがhex形式の場合はそのまま、bech32の場合もそのまま送信
-        let walletAddress = changeAddressData
-        
-        // もしhex形式なら、そのことをログに記録
-        if (typeof changeAddressData === 'string') {
-          if (changeAddressData.startsWith('addr1')) {
-            console.log('Address is in bech32 format')
-          } else if (changeAddressData.length > 50) {
-            console.log('Address appears to be in hex format')
-          }
-          walletAddress = changeAddressData
-        } else {
-          // バイナリデータの場合は16進文字列に変換
-          console.log('Address is in binary format, converting to hex')
-          walletAddress = Array.from(new Uint8Array(changeAddressData))
-            .map(b => b.toString(16).padStart(2, '0'))
-            .join('')
+        // 1. Payment/Change Address (hex format from CIP-30)
+        let walletAddress = null
+        try {
+          const changeAddressHex = await api.getChangeAddress()
+          walletAddress = changeAddressHex
+          console.log('Change address (hex):', changeAddressHex?.substring(0, 20) + '...')
+        } catch (e) {
+          console.warn('Could not get change address:', e)
         }
         
-        console.log('Processed wallet address:', walletAddress)
+        // 2. Stake Address (if available)
+        let stakeAddress = null
+        try {
+          // Some wallets provide getRewardAddresses
+          if (typeof api.getRewardAddresses === 'function') {
+            const rewardAddresses = await api.getRewardAddresses()
+            if (rewardAddresses && rewardAddresses.length > 0) {
+              stakeAddress = rewardAddresses[0]
+              console.log('Stake address:', stakeAddress)
+            }
+          }
+        } catch (e) {
+          console.warn('Could not get stake address:', e)
+        }
         
-        // API経由でバランス取得（Koios使用、APIキー不要）
+        // 3. Try to get UTxOs directly (most reliable for balance)
+        let utxos = null
+        try {
+          if (typeof api.getUtxos === 'function') {
+            // Get UTxOs with optional amount filter (null = all UTxOs)
+            utxos = await api.getUtxos()
+            console.log('Got', utxos?.length || 0, 'UTxOs from wallet')
+          }
+        } catch (e) {
+          console.warn('Could not get UTxOs directly:', e)
+        }
+        
+        // 4. Alternative: Try getBalance directly (some wallets support this)
+        let directBalance = null
+        try {
+          if (typeof api.getBalance === 'function') {
+            const balanceResponse = await api.getBalance()
+            console.log('Direct balance from wallet:', balanceResponse)
+            // Parse CBOR if needed
+            if (typeof balanceResponse === 'string' && balanceResponse.length < 20) {
+              // Looks like a numeric string
+              directBalance = balanceResponse
+            }
+          }
+        } catch (e) {
+          console.warn('Could not get direct balance:', e)
+        }
+        
+        // API経由でバランス取得（改善版）
         // Netlify Functionsのエンドポイントを使用
         const apiUrl = process.env.NODE_ENV === 'production' 
-          ? '/.netlify/functions/wallet-balance'
+          ? '/.netlify/functions/wallet-balance-v2'
           : '/api/wallet-balance'
+        
+        console.log('Calling balance API with collected data...')
         
         const response = await fetch(apiUrl, {
           method: 'POST',
@@ -183,7 +216,10 @@ export function useWallet() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            walletAddress: walletAddress
+            walletAddress,
+            stakeAddress,
+            utxos: utxos ? utxos.slice(0, 10) : null, // Send first 10 UTxOs for size limit
+            directBalance
           })
         })
         

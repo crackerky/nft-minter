@@ -17,6 +17,11 @@
   package = "@netlify/plugin-nextjs"
 
 [[redirects]]
+  from = "/api/wallet-balance"
+  to = "/.netlify/functions/wallet-balance-v2"
+  status = 200
+
+[[redirects]]
   from = "/api/*"
   to = "/"
   status = 200
