@@ -4,7 +4,7 @@
 
 [build.environment]
   # Only IPFS project needed - no Cardano API keys required with Koios
-  BLOCKFROST_IPFS_PROJECT_ID = "ipfs5hgEaBwjiTAT8WBufZ6blgxXtqUMSa1x"
+  BLOCKFROST_IPFS_PROJECT_ID = "ipfsmiJuddiQG93uUEql1V032mEoX6LHoSZG"
   NEXT_PUBLIC_NETWORK = "mainnet"
   NEXT_PUBLIC_APP_NAME = "Cardano NFT Minter"
   NEXT_PUBLIC_MAX_BATCH_SIZE = "25"
