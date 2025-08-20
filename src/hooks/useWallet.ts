@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
 import { SUPPORTED_WALLETS } from '@/lib/constants'
-import { parseCardanoBalance } from '@/lib/utils'
 
 export interface WalletState {
   connected: boolean
@@ -315,61 +314,56 @@ export function useWallet() {
   const refreshBalance = useCallback(async () => {
     if (!wallet.api) return
 
-    console.log('Refreshing wallet balance using reliable method...')
+    console.log('Refreshing wallet balance using API-based method...')
 
     try {
-      const { getWalletBalance } = await import('@/lib/wallet-balance')
-      const balanceResult = await getWalletBalance(wallet.api)
+      // Use the same API-based approach as initial connection
+      const changeAddress = await wallet.api.getChangeAddress()
+      let stakeAddress = null
       
-      console.log('Refresh balance result:', balanceResult)
-      
-      let balanceAda = balanceResult.balance
-      
-      // If the main methods failed, try Koios as fallback
-      if (!balanceResult.success) {
-        try {
-          console.log('Trying Koios for balance refresh fallback...')
-          const { initLucidWithKoios } = await import('@/lib/cardano-koios')
-          const lucid = await initLucidWithKoios()
-          
-          if (lucid) {
-            lucid.selectWallet(wallet.api)
-            const walletInstance = lucid.wallet()
-            
-            if (walletInstance) {
-              const utxos = await walletInstance.getUtxos()
-              
-              if (utxos && utxos.length > 0) {
-                const totalLovelace = utxos.reduce((sum: bigint, utxo: any) => {
-                  let lovelaceValue: bigint = 0n
-                  
-                  if (utxo.assets?.lovelace) {
-                    lovelaceValue = BigInt(utxo.assets.lovelace)
-                  } else if (utxo.assets?.[""]) {
-                    lovelaceValue = BigInt(utxo.assets[""])
-                  } else if (utxo.amount) {
-                    lovelaceValue = BigInt(utxo.amount)
-                  }
-                  
-                  return sum + lovelaceValue
-                }, 0n)
-                
-                if (totalLovelace > 0n) {
-                  balanceAda = (Number(totalLovelace) / 1_000_000).toFixed(6)
-                  console.log('Koios refresh fallback success:', balanceAda, 'ADA')
-                }
-              }
-            }
+      try {
+        if (typeof wallet.api.getRewardAddresses === 'function') {
+          const rewardAddresses = await wallet.api.getRewardAddresses()
+          if (rewardAddresses && rewardAddresses.length > 0) {
+            stakeAddress = rewardAddresses[0]
           }
-        } catch (koiosError) {
-          console.warn('Koios refresh fallback failed:', koiosError)
-          // Keep the original error message
         }
+      } catch (e) {
+        console.warn('Could not get stake address for refresh:', e)
+      }
+      
+      const apiUrl = process.env.NODE_ENV === 'production' 
+        ? '/.netlify/functions/wallet-balance-debug'
+        : '/api/wallet-balance'
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          walletAddress: changeAddress,
+          stakeAddress
+        })
+      })
+      
+      let balanceAda = 'API接続エラー'
+      
+      if (response.ok) {
+        const balanceData = await response.json()
+        if (balanceData.success) {
+          balanceAda = balanceData.balance
+          console.log('Balance refreshed successfully via API:', balanceAda, 'ADA')
+        } else {
+          console.warn('API balance refresh failed:', balanceData.message)
+        }
+      } else {
+        console.warn('API request failed during refresh:', response.status)
       }
       
       setWallet(prev => ({ ...prev, balance: balanceAda }))
     } catch (error) {
-      console.error('Error in balance refresh system:', error)
+      console.error('Error refreshing balance:', error)
       setWallet(prev => ({ ...prev, balance: 'リフレッシュエラー' }))
     }
   }, [wallet.api])
