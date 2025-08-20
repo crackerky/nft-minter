@@ -8,13 +8,19 @@ function convertAddressFormat(hexOrBech32) {
     return hexOrBech32
   }
   
-  // If it starts with stake1, it's a stake address
+  // If it starts with stake1, it's a stake address  
   if (hexOrBech32.startsWith('stake1')) {
     return hexOrBech32
   }
   
-  // For hex addresses, we'll try to use them directly with Koios
-  // Koios sometimes accepts hex format too
+  // For hex stake addresses (like e1915b8e8f3ee9b422...), skip conversion
+  // Koios may not accept raw hex stake addresses - we'll try as-is first
+  if (hexOrBech32.length === 56 && /^[0-9a-fA-F]+$/.test(hexOrBech32)) {
+    console.log('Detected hex stake address - trying as-is:', hexOrBech32.substring(0, 10) + '...')
+    return hexOrBech32
+  }
+  
+  // For payment addresses, return as-is
   return hexOrBech32
 }
 
@@ -56,15 +62,20 @@ exports.handler = async (event, context) => {
         const processedStakeAddr = convertAddressFormat(stakeAddress)
         console.log('Processed stake address:', processedStakeAddr)
         
+        // Koios account_info endpoint for stake addresses  
+        const requestBody = {
+          _stake_addresses: [processedStakeAddr]
+        }
+        
+        console.log('Account query request:', JSON.stringify(requestBody))
+        
         const accountResponse = await fetch(`${KOIOS_BASE_URL}/account_info`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           },
-          body: JSON.stringify({
-            _stake_addresses: [processedStakeAddr]
-          })
+          body: JSON.stringify(requestBody)
         })
         
         console.log('Stake query response status:', accountResponse.status)

@@ -234,26 +234,11 @@ export function useWallet() {
           throw new Error(`API request failed: ${response.status}`)
         }
       } catch (apiError) {
-        console.warn('API balance fetch failed, falling back to local method:', apiError)
+        console.error('API balance fetch failed:', apiError)
         
-        // Fallback to the original reliable balance method
-        try {
-          const { getWalletBalance } = await import('@/lib/wallet-balance')
-          const balanceResult = await getWalletBalance(api)
-          
-          console.log('Fallback balance result:', balanceResult)
-          
-          if (balanceResult.success) {
-            balanceAda = balanceResult.balance
-            console.log(`Balance retrieved successfully via fallback ${balanceResult.method}:`, balanceAda, 'ADA')
-          } else {
-            balanceAda = balanceResult.balance // Will show appropriate error message
-            console.log(`Balance retrieval failed via fallback ${balanceResult.method}`)
-          }
-        } catch (fallbackError) {
-          console.error('Both API and fallback balance retrieval failed:', fallbackError)
-          balanceAda = 'バランス取得エラー'
-        }
+        // NO FALLBACK - CBOR parsing gives wrong results (858 ADA instead of ~6 ADA)
+        console.log('Skipping fallback to avoid incorrect CBOR balance calculation')
+        balanceAda = 'API接続エラー - しばらくお待ちください'
       }
 
       // Get additional wallet information for better CIP-30 compliance
