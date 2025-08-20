@@ -146,8 +146,30 @@ export function useWallet() {
       console.log('Starting API-based balance retrieval process...')
       
       try {
-        // まずウォレットアドレスを取得
-        const changeAddressHex = await api.getChangeAddress()
+        // ウォレットアドレスを取得（CIP-30標準）
+        const changeAddressData = await api.getChangeAddress()
+        console.log('Raw change address from wallet:', changeAddressData)
+        
+        // アドレスがhex形式の場合はそのまま、bech32の場合もそのまま送信
+        let walletAddress = changeAddressData
+        
+        // もしhex形式なら、そのことをログに記録
+        if (typeof changeAddressData === 'string') {
+          if (changeAddressData.startsWith('addr1')) {
+            console.log('Address is in bech32 format')
+          } else if (changeAddressData.length > 50) {
+            console.log('Address appears to be in hex format')
+          }
+          walletAddress = changeAddressData
+        } else {
+          // バイナリデータの場合は16進文字列に変換
+          console.log('Address is in binary format, converting to hex')
+          walletAddress = Array.from(new Uint8Array(changeAddressData))
+            .map(b => b.toString(16).padStart(2, '0'))
+            .join('')
+        }
+        
+        console.log('Processed wallet address:', walletAddress)
         
         // API経由でバランス取得（Koios使用、APIキー不要）
         const response = await fetch('/api/wallet-balance', {
@@ -156,7 +178,7 @@ export function useWallet() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            walletAddress: changeAddressHex
+            walletAddress: walletAddress
           })
         })
         
