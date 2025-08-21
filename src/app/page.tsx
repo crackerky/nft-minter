@@ -25,9 +25,13 @@ const BatchMinter = dynamic(() => import('@/components/BatchMinter'), {
 })
 const TransactionStatus = dynamic(() => import('@/components/TransactionStatus'), { ssr: false })
 const OnboardingTutorial = dynamic(() => import('@/components/OnboardingTutorial'), { ssr: false })
+const DebugMintTest = dynamic(() => import('@/components/DebugMintTest').then(mod => ({ default: mod.DebugMintTest })), { 
+  ssr: false,
+  loading: () => <div className="animate-pulse bg-gray-200 h-64 rounded-lg"></div>
+})
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<'wizard' | 'single' | 'batch'>('wizard')
+  const [activeTab, setActiveTab] = useState<'wizard' | 'single' | 'batch' | 'debug'>('wizard')
   const [txHash, setTxHash] = useState<string | null>(null)
 
   return (
@@ -123,6 +127,16 @@ export default function Home() {
                   >
                     一括ミント
                   </button>
+                  <button
+                    onClick={() => setActiveTab('debug')}
+                    className={`py-4 px-6 text-sm font-medium border-b-2 transition-colors ${
+                      activeTab === 'debug'
+                        ? 'border-blue-500 text-blue-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    デバッグ
+                  </button>
                 </nav>
               </div>
 
@@ -132,8 +146,10 @@ export default function Home() {
                     <MintWizard />
                   ) : activeTab === 'single' ? (
                     <MintForm />
-                  ) : (
+                  ) : activeTab === 'batch' ? (
                     <BatchMinter />
+                  ) : (
+                    <DebugMintTest />
                   )}
                 </ErrorBoundary>
               </div>
