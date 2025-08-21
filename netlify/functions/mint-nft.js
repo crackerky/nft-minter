@@ -342,49 +342,44 @@ function createMintingTransaction({ walletAddress, utxos, policyId, assetName, m
     // In a real implementation, this would use cardano-serialization-lib to build proper CBOR
     // For now, return a placeholder that indicates the transaction structure
     
-    // Handle Buffer in Node.js environment
-    const assetNameHex = Buffer.isBuffer ? 
-      Buffer.from(assetName).toString('hex') : 
-      btoa(assetName).split('').map(c => c.charCodeAt(0).toString(16)).join('')
-    
-    const txStructure = {
+    // Create a transaction placeholder that the frontend can recognize
+    // This is NOT a real CBOR transaction - the frontend needs to build the actual transaction
+    const txPlaceholder = {
+      type: 'MINT_NFT_PLACEHOLDER',
+      version: 1,
       inputs: utxos.slice(0, 1).map(utxo => ({
-        transaction_id: utxo.tx_hash || utxo.txHash,
+        txHash: utxo.tx_hash || utxo.txHash || 'mock_hash',
         index: utxo.output_index || utxo.outputIndex || 0
       })),
-      outputs: [
-        {
-          address: walletAddress,
-          amount: {
-            coin: Math.max(1000000, (parseInt(utxos[0]?.value || '2000000') - fee)).toString(),
-            multiasset: {
-              [policyId]: {
-                [assetNameHex]: '1'
-              }
-            }
-          }
-        }
-      ],
-      fee: fee.toString(),
-      auxiliary_data: {
-        metadata: metadata
-      },
-      mint: {
-        [policyId]: {
-          [assetNameHex]: '1'
-        }
-      }
+      outputs: [{
+        address: walletAddress,
+        value: Math.max(1000000, (parseInt(utxos[0]?.value || '2000000') - fee)),
+        tokens: [{
+          policyId: policyId,
+          assetName: assetName,
+          quantity: 1
+        }]
+      }],
+      mint: [{
+        policyId: policyId,
+        assets: [{
+          name: assetName,
+          quantity: 1
+        }]
+      }],
+      metadata: metadata,
+      fee: fee,
+      ttl: Math.floor(Date.now() / 1000) + 7200 // 2 hours from now
     }
     
-    // Return hex-encoded placeholder (real implementation would use CBOR encoding)
-    const jsonString = JSON.stringify(txStructure)
-    return Buffer.isBuffer ? 
-      Buffer.from(jsonString).toString('hex') :
-      btoa(jsonString).split('').map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+    // Return as base64 encoded JSON (NOT real CBOR)
+    // The frontend will need to recognize this and build proper tx
+    const jsonString = JSON.stringify(txPlaceholder)
+    return Buffer.from(jsonString).toString('base64')
       
   } catch (error) {
     console.error('Error creating transaction structure:', error)
-    // Return minimal valid structure
-    return '7b22706c616365686f6c646572223a22747265616e73616374696f6e227d' // {"placeholder":"transaction"}
+    // Return error indicator
+    return 'ERROR:' + (error.message || 'Failed to create transaction')
   }
 }

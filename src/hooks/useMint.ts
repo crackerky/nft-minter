@@ -158,11 +158,46 @@ export function useMint() {
         throw new Error(buildData.error || 'Transaction building failed')
       }
       
-      console.log('Transaction built successfully, requesting signature...')
+      console.log('Transaction built successfully, processing...')
       
-      // Step 2: Sign transaction with user's wallet
-      // NOTE: This is a simplified approach - real implementation would need proper transaction CBOR
-      const signedTxHex = await walletApi.signTx(buildData.transactionData.cbor || '', true)
+      // Step 2: Check if this is a placeholder transaction
+      let signedTxHex = ''
+      
+      try {
+        // Decode the base64 response
+        const decodedData = atob(buildData.transactionData.cbor || '')
+        const txData = JSON.parse(decodedData)
+        
+        if (txData.type === 'MINT_NFT_PLACEHOLDER') {
+          console.log('Received transaction placeholder, wallet needs to build actual transaction')
+          
+          // For now, we'll create a simple alert to inform the user
+          // In a real implementation, we'd use the wallet's transaction building capabilities
+          alert('NFTミント機能は現在開発中です。\n\nトランザクション構築のプレースホルダーを受信しました。\n実際のミントには、ウォレットのトランザクション構築機能が必要です。')
+          
+          // Return a mock success for now
+          const mockResult: MintResult = {
+            success: true,
+            txHash: 'mock_tx_' + Date.now(),
+            message: 'テストトランザクション（実際のミントではありません）',
+            explorerUrl: '#',
+            nftDetails: metadata
+          }
+          
+          setState(prev => ({ ...prev, result: mockResult, minting: false }))
+          return mockResult
+        }
+      } catch (parseError) {
+        console.log('Not a placeholder, attempting to sign as CBOR')
+      }
+      
+      // If not a placeholder, try to sign as regular CBOR (this will likely fail for now)
+      try {
+        signedTxHex = await walletApi.signTx(buildData.transactionData.cbor || '', true)
+      } catch (signError) {
+        console.error('Wallet signing failed:', signError)
+        throw new Error('ウォレットでの署名に失敗しました。トランザクション形式が正しくありません。')
+      }
       
       // Step 3: Submit signed transaction
       const submitResponse = await fetch(apiUrl, {
