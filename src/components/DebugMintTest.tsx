@@ -155,21 +155,21 @@ export function DebugMintTest() {
         })
       }
 
-      // Step 2: Test KoiosProvider initialization
-      setCurrentStep('KoiosProvider初期化中...')
+      // Step 2: Test Transaction class
+      setCurrentStep('Transaction class初期化中...')
       try {
-        const { KoiosProvider } = await import('@meshsdk/core')
-        const provider = new KoiosProvider('api')
+        const { Transaction } = await import('@meshsdk/core')
+        // Test creating a transaction instance (don't actually use it)
         testResults.push({
-          step: 'KoiosProvider Init',
+          step: 'Transaction Class',
           success: true,
-          data: 'KoiosProvider initialized successfully'
+          data: 'Transaction class imported successfully'
         })
       } catch (error) {
         testResults.push({
-          step: 'KoiosProvider Init',
+          step: 'Transaction Class',
           success: false,
-          error: error instanceof Error ? error.message : 'Provider init failed'
+          error: error instanceof Error ? error.message : 'Transaction class import failed'
         })
       }
 
