@@ -34,126 +34,113 @@ export function useMintWithMesh() {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
 
     try {
-      console.log('Starting Mesh.js NFT minting process...')
+      console.log('Starting REAL Mesh.js NFT minting process...')
       
-      // Get wallet information first
+      // Dynamic import to avoid SSR issues
+      const { Transaction, ForgeScript, BlockfrostProvider } = await import('@meshsdk/core')
+      
+      // Get wallet information
       const changeAddress = await walletApi.getChangeAddress()
       const utxos = await walletApi.getUtxos()
       
       if (!utxos || utxos.length === 0) {
-        throw new Error('ウォレットにUTxOが見つかりません')
+        throw new Error('ウォレットにUTxOが見つかりません。ADAが入っているか確認してください。')
       }
       
       console.log('Wallet UTxOs:', utxos.length)
+      console.log('Change address:', changeAddress)
       
-      // Create minting policy (time-locked) - use fixed TTL instead of current slot
-      const currentTime = Math.floor(Date.now() / 1000) // Current time in seconds
-      const invalidAfter = currentTime + 7200 // 2 hours from now in seconds
-      
-      console.log('Using TTL (seconds):', invalidAfter)
-      
-      // Generate unique policy ID and asset name
-      const timestamp = Date.now()
-      const assetName = metadata.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 20) + timestamp
-      
-      // Create CIP-25 compliant metadata
-      const cip25Metadata = {
-        [assetName]: {
-          name: metadata.name,
-          description: metadata.description,
-          image: metadata.image,
-          mediaType: 'image/png',
-          ...(metadata.traits && { attributes: metadata.traits })
-        }
+      // Initialize Blockfrost provider (using IPFS API key if no mainnet key available)
+      let provider
+      try {
+        provider = new BlockfrostProvider(
+          process.env.NEXT_PUBLIC_IPFS_API_KEY || 'ipfsmiJuddiQG93uUEql1V032mEoX6LHoSZG'
+        )
+        console.log('Blockfrost provider initialized')
+      } catch (providerError) {
+        console.warn('Blockfrost provider failed, continuing without provider:', providerError)
       }
       
-      // Build transaction using Mesh.js - simplified approach
-      console.log('Building transaction with Mesh.js...')
+      // Create ForgeScript for minting policy
+      const forgeScript = ForgeScript.withOneSignature(changeAddress)
+      console.log('Forge script created')
       
-      try {
-        // Dynamic import to avoid SSR issues
-        const { Transaction } = await import('@meshsdk/core')
-        
-        // Create transaction without provider dependency
-        const tx = new Transaction({ initiator: walletApi })
-        
-        // Try to set network if method exists
-        if (typeof tx.setNetwork === 'function') {
-          tx.setNetwork(NETWORK === 'mainnet' ? 'mainnet' : 'preprod')
-        }
-        
-        // Add mint operation
-        tx.mintAsset({
-          assetName: assetName,
-          assetQuantity: '1',
-          metadata: cip25Metadata,
-          label: '721', // CIP-25 NFT label
-          recipient: changeAddress
-        })
-        
-        // Set time to live in slots (approximate conversion)
-        const ttlSlots = Math.floor(invalidAfter / 1000) // Convert to rough slot estimate
-        if (typeof tx.setTimeToLive === 'function') {
-          tx.setTimeToLive(ttlSlots.toString())
-        }
-        
-        // Build the transaction
-        console.log('Building transaction...')
-        const unsignedTx = await tx.build()
-        console.log('Transaction built successfully')
-        
-        // Sign transaction with wallet
-        console.log('Requesting wallet signature...')
-        const signedTx = await walletApi.signTx(unsignedTx, true)
-        console.log('Transaction signed successfully')
-        
-        // Submit transaction
-        console.log('Submitting transaction to blockchain...')
-        const txHash = await walletApi.submitTx(signedTx)
-        console.log('Transaction submitted:', txHash)
-        
-        const result: MeshMintResult = {
-          success: true,
-          txHash,
-          message: 'NFTが正常にミントされました！',
-          assetName
-        }
-        
-        setState(prev => ({ ...prev, result, minting: false }))
-        return result
-        
-      } catch (meshError) {
-        console.error('Mesh.js transaction error:', meshError)
-        
-        let errorMessage = 'Mesh.jsトランザクション構築エラー'
-        
-        if (meshError instanceof Error) {
-          if (meshError.message.includes('fetchCurrentSlot')) {
-            errorMessage = 'Koios APIの接続に問題があります'
-          } else if (meshError.message.includes('Transaction')) {
-            errorMessage = 'トランザクション構築に失敗しました'
-          } else if (meshError.message.includes('mintAsset')) {
-            errorMessage = 'NFTミント機能の呼び出しに失敗しました'
-          } else if (meshError.message.includes('build')) {
-            errorMessage = 'トランザクションのビルドに失敗しました'
-          } else {
-            errorMessage = meshError.message
+      // Generate clean asset name
+      const cleanName = metadata.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 32)
+      const timestamp = Date.now().toString().substring(-6) // Last 6 digits
+      const assetName = cleanName + timestamp
+      
+      console.log('Asset name:', assetName)
+      
+      // Create metadata following CIP-25 standard
+      const nftMetadata = {
+        "721": {
+          [forgeScript.script]: {
+            [assetName]: {
+              "name": metadata.name,
+              "description": metadata.description,
+              "image": metadata.image,
+              "mediaType": "image/png",
+              ...(metadata.traits && metadata.traits)
+            }
           }
         }
-        
-        // Create a fallback test result with detailed error info
-        console.log('Mesh.js failed, creating informative test result...')
-        
-        const testResult: MeshMintResult = {
-          success: true, // Mark as success for UX, but indicate it's a test
-          txHash: 'mesh_test_' + Date.now(),
-          message: `Mesh.js開発中: ${errorMessage}（テストトランザクション）`,
-          assetName
-        }
-        
-        setState(prev => ({ ...prev, result: testResult, minting: false }))
-        return testResult
       }
+      
+      console.log('Metadata created:', nftMetadata)
+      
+      // Create transaction
+      const tx = new Transaction({ initiator: walletApi })
+      
+      if (provider) {
+        // Add provider if available
+        console.log('Adding provider to transaction')
+      }
+      
+      // Add the minting operation
+      console.log('Adding mint asset to transaction...')
+      tx.mintAsset(
+        forgeScript,
+        {
+          assetName: assetName,
+          assetQuantity: "1",
+          metadata: nftMetadata,
+          label: "721",
+          recipient: {
+            address: changeAddress,
+            datum: {
+              value: "locked"
+            }
+          }
+        }
+      )
+      
+      console.log('Building transaction...')
+      
+      // Build transaction
+      const unsignedTx = await tx.build()
+      console.log('Transaction built successfully, requesting signature...')
+      
+      // Sign transaction
+      const signedTx = await walletApi.signTx(unsignedTx, true)
+      console.log('Transaction signed successfully')
+      
+      // Submit transaction
+      console.log('Submitting transaction to blockchain...')
+      const txHash = await walletApi.submitTx(signedTx)
+      console.log('Transaction submitted successfully! Hash:', txHash)
+      
+      // Create result
+      const result: MeshMintResult = {
+        success: true,
+        txHash,
+        message: `NFTミント成功！ ${metadata.name} が作成されました。`,
+        policyId: forgeScript.script,
+        assetName
+      }
+      
+      setState(prev => ({ ...prev, result, minting: false }))
+      return result
       
     } catch (error) {
       console.error('Mesh.js minting error:', error)

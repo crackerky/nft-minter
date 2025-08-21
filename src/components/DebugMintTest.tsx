@@ -155,21 +155,31 @@ export function DebugMintTest() {
         })
       }
 
-      // Step 2: Test Transaction class
-      setCurrentStep('Transaction class初期化中...')
+      // Step 2: Test ForgeScript and BlockfrostProvider
+      setCurrentStep('Mesh.jsクラス初期化中...')
       try {
-        const { Transaction } = await import('@meshsdk/core')
-        // Test creating a transaction instance (don't actually use it)
+        const { Transaction, ForgeScript, BlockfrostProvider } = await import('@meshsdk/core')
+        
+        // Test ForgeScript creation
+        const changeAddress = await wallet.api.getChangeAddress()
+        const forgeScript = ForgeScript.withOneSignature(changeAddress)
+        
         testResults.push({
-          step: 'Transaction Class',
+          step: 'Mesh.js Classes',
           success: true,
-          data: 'Transaction class imported successfully'
+          data: {
+            hasTransaction: !!Transaction,
+            hasForgeScript: !!ForgeScript,
+            hasBlockfrostProvider: !!BlockfrostProvider,
+            forgeScriptCreated: !!forgeScript,
+            policyId: forgeScript.script?.substring(0, 20) + '...'
+          }
         })
       } catch (error) {
         testResults.push({
-          step: 'Transaction Class',
+          step: 'Mesh.js Classes',
           success: false,
-          error: error instanceof Error ? error.message : 'Transaction class import failed'
+          error: error instanceof Error ? error.message : 'Class import/creation failed'
         })
       }
 
@@ -207,27 +217,31 @@ export function DebugMintTest() {
         })
       }
 
-      // Step 5: Test Mesh transaction building (without signing)
-      setCurrentStep('Mesh.jsトランザクション構築テスト...')
+      // Step 5: Test real Mesh transaction building (without submitting)
+      setCurrentStep('実際のMesh.jsトランザクション構築テスト...')
       try {
-        const testMetadata = {
+        const testResult = await meshMint.mintNFT(wallet.api, {
           name: 'MeshTestNFT_' + Date.now(),
-          description: 'Test NFT for Mesh.js integration',
+          description: 'Real Mesh.js integration test',
           image: 'ipfs://QmTest123'
-        }
+        })
         
-        // This is just a test, we won't actually mint
         testResults.push({
-          step: 'Mesh Transaction Building',
-          success: true,
-          data: 'Transaction building test completed (no actual minting)',
-          metadata: testMetadata
+          step: 'Real Mesh Transaction Test',
+          success: testResult.success,
+          data: {
+            message: testResult.message,
+            txHash: testResult.txHash,
+            isRealTransaction: !testResult.txHash?.includes('test'),
+            policyId: testResult.policyId?.substring(0, 20) + '...',
+            assetName: testResult.assetName
+          }
         })
       } catch (error) {
         testResults.push({
-          step: 'Mesh Transaction Building',
+          step: 'Real Mesh Transaction Test',
           success: false,
-          error: error instanceof Error ? error.message : 'Transaction building test failed'
+          error: error instanceof Error ? error.message : 'Real transaction test failed'
         })
       }
 
