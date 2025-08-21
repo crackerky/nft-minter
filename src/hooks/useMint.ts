@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import { uploadToIPFS, pinIPFSHash } from '@/lib/blockfrost'
 import { useWallet } from './useWallet'
+import { useMintWithMesh } from './useMintWithMesh'
 
 // Updated types for new API approach
 export interface NFTMetadata {
@@ -46,6 +47,8 @@ export function useMint() {
     estimatedFee: null,
     ipfsApiKey: ''
   })
+  
+  const meshMint = useMintWithMesh()
 
   const uploadImage = useCallback(async (file: File, ipfsApiKey: string): Promise<string> => {
     // Check if file has an IPFS URL (manual input)
@@ -116,7 +119,8 @@ export function useMint() {
   const mintNFT = useCallback(async (
     walletApi: any, 
     nftData: MintNFTData,
-    ipfsApiKey: string
+    ipfsApiKey: string,
+    useMesh: boolean = false
   ): Promise<MintResult> => {
     setState(prev => ({ ...prev, minting: true, error: null, result: null }))
     
@@ -129,6 +133,24 @@ export function useMint() {
         image: imageUrl,
         traits: nftData.traits,
         mediaType: nftData.image.type
+      }
+      
+      // Use Mesh.js if requested
+      if (useMesh) {
+        console.log('Using Mesh.js for NFT minting...')
+        const meshResult = await meshMint.mintNFT(walletApi, metadata)
+        
+        const result: MintResult = {
+          success: meshResult.success,
+          txHash: meshResult.txHash,
+          message: meshResult.message,
+          explorerUrl: meshResult.txHash ? 
+            `https://cardanoscan.io/transaction/${meshResult.txHash}` : undefined,
+          nftDetails: metadata
+        }
+        
+        setState(prev => ({ ...prev, result, minting: false }))
+        return result
       }
 
       // Step 1: Build transaction via API
@@ -293,6 +315,7 @@ export function useMint() {
     estimateFee,
     uploadImage,
     setIpfsApiKey,
-    clearState
+    clearState,
+    meshMint // Export Mesh.js mint functionality
   }
 }

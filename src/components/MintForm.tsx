@@ -19,6 +19,7 @@ export default function MintForm() {
   
   const [manualIPFS, setManualIPFS] = useState<string>('')
   const [newTrait, setNewTrait] = useState({ key: '', value: '' })
+  const [useMesh, setUseMesh] = useState(true) // Default to using Mesh.js
 
   const handleInputChange = (field: keyof MintNFTData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -91,7 +92,12 @@ export default function MintForm() {
         } as any
       }
       
-      const result = await mintNFT(wallet.api, mintData, process.env.NEXT_PUBLIC_IPFS_API_KEY || 'ipfsmiJuddiQG93uUEql1V032mEoX6LHoSZG')
+      const result = await mintNFT(
+        wallet.api, 
+        mintData, 
+        process.env.NEXT_PUBLIC_IPFS_API_KEY || 'ipfsmiJuddiQG93uUEql1V032mEoX6LHoSZG',
+        useMesh // Pass the Mesh.js flag
+      )
       
       if (result.success) {
         toast.success(`NFT minted successfully! TX: ${result.txHash}`)
@@ -151,6 +157,32 @@ export default function MintForm() {
             rows={3}
             maxLength={500}
           />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Minting Method
+          </label>
+          <div className="flex gap-4 mb-4">
+            <label className="flex items-center">
+              <input
+                type="radio"
+                checked={useMesh}
+                onChange={() => setUseMesh(true)}
+                className="mr-2"
+              />
+              Mesh.js（推奨・実際のミント）
+            </label>
+            <label className="flex items-center">
+              <input
+                type="radio"
+                checked={!useMesh}
+                onChange={() => setUseMesh(false)}
+                className="mr-2"
+              />
+              API版（テストのみ）
+            </label>
+          </div>
         </div>
 
         <div>
