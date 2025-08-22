@@ -62,7 +62,7 @@ export function useMintWithMesh() {
       }
       
       // Dynamic import to avoid SSR issues
-      const { Transaction, ForgeScript, BlockfrostProvider, NativeScript, Mint, AssetMetadata } = await import('@meshsdk/core')
+      const { Transaction, ForgeScript, BlockfrostProvider, KoiosProvider, NativeScript, Mint, AssetMetadata } = await import('@meshsdk/core')
       
       // Get wallet information
       const changeAddress = await walletApi.getChangeAddress()
@@ -111,15 +111,40 @@ export function useMintWithMesh() {
       
       console.log('Using address for forge script:', formattedAddress)
       
-      // Initialize Blockfrost provider (using IPFS API key if no mainnet key available)
+      // Initialize provider - REQUIRED for transaction building
       let provider
       try {
-        provider = new BlockfrostProvider(
-          process.env.NEXT_PUBLIC_IPFS_API_KEY || 'ipfsmiJuddiQG93uUEql1V032mEoX6LHoSZG'
-        )
-        console.log('Blockfrost provider initialized')
-      } catch (providerError) {
-        console.warn('Blockfrost provider failed, continuing without provider:', providerError)
+        // First try Koios (free, no API key required)
+        const networkName = NETWORK === 'mainnet' ? 'mainnet' : 'preprod'
+        console.log('Attempting to initialize Koios provider for', networkName)
+        
+        provider = new KoiosProvider(networkName)
+        console.log('Koios provider initialized successfully')
+      } catch (koiosError) {
+        console.warn('Koios provider failed:', koiosError)
+        
+        // Fallback to Blockfrost if we have a key
+        try {
+          const blockfrostKey = NETWORK === 'mainnet' 
+            ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET
+            : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
+          
+          if (blockfrostKey) {
+            provider = new BlockfrostProvider(blockfrostKey)
+            console.log('Blockfrost provider initialized as fallback')
+          } else {
+            console.warn('No Blockfrost API key available')
+            throw new Error('No API key for Blockfrost')
+          }
+        } catch (blockfrostError) {
+          console.error('All provider initialization failed:', blockfrostError)
+          // We'll continue without a provider but transaction building might fail
+          provider = null
+        }
+      }
+      
+      if (!provider) {
+        console.warn('WARNING: No provider available. Transaction building may fail.')
       }
       
       // Extract payment key hash for minting
@@ -193,26 +218,39 @@ export function useMintWithMesh() {
       
       console.log('Metadata created:', nftMetadata)
       
-      // Create transaction with proper configuration
+      // Create transaction with proper configuration - PROVIDER IS REQUIRED!
       let tx
+      
+      if (!provider) {
+        throw new Error('プロバイダーが初期化されていません。ネットワーク接続を確認してください。')
+      }
+      
       try {
-        // Try with just wallet API, no provider
-        console.log('Creating transaction with wallet API only...')
-        tx = new Transaction({ initiator: walletApi })
-        console.log('Transaction object created successfully')
+        // Create transaction with BOTH wallet and provider
+        console.log('Creating transaction with wallet and provider...')
+        tx = new Transaction({ 
+          initiator: walletApi,
+          fetcher: provider,  // This is required for fetching UTXOs
+          submitter: provider, // This is required for submitting transactions
+          evaluator: provider  // This is required for script evaluation
+        })
+        console.log('Transaction object created with full configuration')
       } catch (txError) {
-        console.error('Failed to create transaction object:', txError)
+        console.error('Failed to create transaction with provider:', txError)
         
-        // Try alternative transaction creation
+        // Try with minimal configuration
         try {
-          console.log('Trying alternative transaction creation...')
-          // Create without any parameters and set wallet later
-          tx = new Transaction()
-          tx.setWallet(walletApi)
-          console.log('Alternative transaction creation successful')
-        } catch (altTxError) {
-          console.error('Alternative transaction creation also failed:', altTxError)
-          throw new Error('トランザクションオブジェクトの作成に失敗しました')
+          console.log('Trying minimal transaction configuration...')
+          tx = new Transaction({ initiator: walletApi })
+          // Manually set the provider after creation
+          if (provider) {
+            tx.setFetcher(provider)
+            tx.setSubmitter(provider)
+            console.log('Provider set manually on transaction')
+          }
+        } catch (minimalError) {
+          console.error('Minimal configuration also failed:', minimalError)
+          throw new Error('トランザクションの初期化に失敗しました。ウォレットとネットワークの接続を確認してください。')
         }
       }
       
