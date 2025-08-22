@@ -48,7 +48,43 @@ export function useMintWithMesh() {
       }
       
       console.log('Wallet UTxOs:', utxos.length)
-      console.log('Change address:', changeAddress)
+      console.log('Change address (raw):', changeAddress)
+      
+      // Convert address format if needed
+      let formattedAddress = changeAddress
+      
+      // Check if address is in hex format (starts with 00, 01, etc.)
+      if (/^[0-9a-fA-F]+$/.test(changeAddress) && changeAddress.length > 50) {
+        console.log('Address is in hex format, converting to bech32...')
+        try {
+          // Import address conversion utilities
+          const { Address } = await import('@meshsdk/core')
+          
+          // Try to convert hex to bech32
+          const addr = Address.fromHex(changeAddress)
+          formattedAddress = addr.toBech32()
+          console.log('Converted to bech32:', formattedAddress)
+        } catch (conversionError) {
+          console.warn('Address conversion failed, trying alternative method:', conversionError)
+          
+          // Alternative: Use the hex address directly for payment key hash extraction
+          try {
+            // Extract payment key hash from hex address
+            // Cardano addresses have a specific structure
+            // First byte is the header, then comes the payment hash (28 bytes)
+            const paymentKeyHash = changeAddress.substring(2, 58) // Skip header byte, take 28 bytes (56 hex chars)
+            console.log('Extracted payment key hash:', paymentKeyHash)
+            
+            // We'll use this hash directly instead of the full address
+            formattedAddress = paymentKeyHash
+          } catch (hashError) {
+            console.error('Failed to extract payment key hash:', hashError)
+            // Continue with original address
+          }
+        }
+      }
+      
+      console.log('Using address for forge script:', formattedAddress)
       
       // Initialize Blockfrost provider (using IPFS API key if no mainnet key available)
       let provider
@@ -62,8 +98,39 @@ export function useMintWithMesh() {
       }
       
       // Create ForgeScript for minting policy
-      const forgeScript = ForgeScript.withOneSignature(changeAddress)
-      console.log('Forge script created')
+      let forgeScript
+      try {
+        // Try to create forge script with formatted address
+        forgeScript = ForgeScript.withOneSignature(formattedAddress)
+        console.log('Forge script created with formatted address')
+      } catch (forgeError) {
+        console.warn('Forge script creation failed with formatted address:', forgeError)
+        
+        // Fallback: Try with payment key hash directly if we have it
+        if (formattedAddress.length === 56 && /^[0-9a-fA-F]+$/.test(formattedAddress)) {
+          console.log('Trying forge script with payment key hash directly...')
+          try {
+            // Create a simple native script that requires a signature from the key hash
+            const { NativeScript } = await import('@meshsdk/core')
+            
+            // Create a native script with signature requirement
+            const nativeScript = {
+              type: "sig",
+              keyHash: formattedAddress
+            }
+            
+            forgeScript = new ForgeScript(nativeScript, "Native")
+            console.log('Forge script created with native script')
+          } catch (nativeError) {
+            console.error('Native script creation failed:', nativeError)
+            throw new Error('ミントポリシーの作成に失敗しました。ウォレットのアドレス形式に問題がある可能性があります。')
+          }
+        } else {
+          throw new Error('ミントポリシーの作成に失敗しました。アドレス形式を確認してください。')
+        }
+      }
+      
+      console.log('Forge script successfully created')
       
       // Generate clean asset name
       const cleanName = metadata.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 32)
@@ -99,6 +166,9 @@ export function useMintWithMesh() {
       
       // Add the minting operation
       console.log('Adding mint asset to transaction...')
+      
+      // Use the original change address for recipient (not the formatted one)
+      // Most wallets expect the original format they provided
       tx.mintAsset(
         forgeScript,
         {
@@ -107,10 +177,7 @@ export function useMintWithMesh() {
           metadata: nftMetadata,
           label: "721",
           recipient: {
-            address: changeAddress,
-            datum: {
-              value: "locked"
-            }
+            address: changeAddress // Use original address from wallet
           }
         }
       )
