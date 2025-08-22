@@ -37,7 +37,7 @@ export function useMintWithMesh() {
       console.log('Starting REAL Mesh.js NFT minting process...')
       
       // Dynamic import to avoid SSR issues
-      const { Transaction, ForgeScript, BlockfrostProvider } = await import('@meshsdk/core')
+      const { Transaction, ForgeScript, BlockfrostProvider, NativeScript } = await import('@meshsdk/core')
       
       // Get wallet information
       const changeAddress = await walletApi.getChangeAddress()
@@ -97,40 +97,92 @@ export function useMintWithMesh() {
         console.warn('Blockfrost provider failed, continuing without provider:', providerError)
       }
       
-      // Create ForgeScript for minting policy
+      // Create ForgeScript for minting policy - MUST be Native script for NFT minting
       let forgeScript
+      let paymentKeyHash = null
+      
+      // Extract payment key hash from address
       try {
-        // Try to create forge script with formatted address
-        forgeScript = ForgeScript.withOneSignature(formattedAddress)
-        console.log('Forge script created with formatted address')
-      } catch (forgeError) {
-        console.warn('Forge script creation failed with formatted address:', forgeError)
-        
-        // Fallback: Try with payment key hash directly if we have it
-        if (formattedAddress.length === 56 && /^[0-9a-fA-F]+$/.test(formattedAddress)) {
-          console.log('Trying forge script with payment key hash directly...')
-          try {
-            // Create a simple native script that requires a signature from the key hash
-            const { NativeScript } = await import('@meshsdk/core')
-            
-            // Create a native script with signature requirement
-            const nativeScript = {
-              type: "sig",
-              keyHash: formattedAddress
-            }
-            
-            forgeScript = new ForgeScript(nativeScript, "Native")
-            console.log('Forge script created with native script')
-          } catch (nativeError) {
-            console.error('Native script creation failed:', nativeError)
-            throw new Error('ミントポリシーの作成に失敗しました。ウォレットのアドレス形式に問題がある可能性があります。')
+        if (/^[0-9a-fA-F]+$/.test(formattedAddress)) {
+          if (formattedAddress.length === 56) {
+            // Already a key hash
+            paymentKeyHash = formattedAddress
+            console.log('Using provided key hash:', paymentKeyHash)
+          } else if (formattedAddress.length > 56) {
+            // Extract from hex address (skip header byte, take 28 bytes)
+            paymentKeyHash = formattedAddress.substring(2, 58)
+            console.log('Extracted key hash from hex address:', paymentKeyHash)
           }
         } else {
-          throw new Error('ミントポリシーの作成に失敗しました。アドレス形式を確認してください。')
+          // Bech32 address - need to extract key hash
+          console.log('Extracting key hash from bech32 address...')
+          try {
+            const { resolvePaymentKeyHash } = await import('@meshsdk/core')
+            paymentKeyHash = await resolvePaymentKeyHash(formattedAddress)
+            console.log('Resolved payment key hash:', paymentKeyHash)
+          } catch (resolveError) {
+            console.warn('Could not resolve payment key hash:', resolveError)
+            // Try manual extraction from original hex address if available
+            if (/^[0-9a-fA-F]+$/.test(changeAddress) && changeAddress.length > 56) {
+              paymentKeyHash = changeAddress.substring(2, 58)
+              console.log('Fallback: extracted from original hex:', paymentKeyHash)
+            }
+          }
         }
+      } catch (hashError) {
+        console.error('Failed to extract payment key hash:', hashError)
       }
       
-      console.log('Forge script successfully created')
+      // Create Native script with the key hash
+      if (paymentKeyHash) {
+        try {
+          console.log('Creating Native ForgeScript with key hash...')
+          
+          // Use the simplest approach - withOneSignature with the key hash
+          // This should create a Native script, not Plutus
+          forgeScript = ForgeScript.withOneSignature(paymentKeyHash)
+          console.log('ForgeScript created with withOneSignature')
+          
+          // Ensure it's marked as Native type
+          if (!forgeScript.type || forgeScript.type !== "Native") {
+            console.log('Explicitly setting script type to Native')
+            forgeScript.type = "Native"
+          }
+          
+        } catch (scriptError) {
+          console.error('ForgeScript creation failed:', scriptError)
+          
+          // Fallback: Create a basic Native script manually
+          try {
+            console.log('Creating basic Native script manually...')
+            
+            // Create the most basic Native script
+            const nativeScript = NativeScript.fromCore({
+              type: "sig",
+              keyHash: paymentKeyHash
+            })
+            
+            // Wrap it in ForgeScript
+            forgeScript = new ForgeScript(nativeScript, "Native")
+            console.log('Manual Native ForgeScript created')
+            
+          } catch (manualError) {
+            console.error('Manual creation also failed:', manualError)
+            
+            // Last resort: Create minimal forge script object
+            console.log('Using minimal forge script approach...')
+            forgeScript = {
+              type: "Native",
+              script: paymentKeyHash,
+              hash: paymentKeyHash // Policy ID will be derived from this
+            }
+          }
+        }
+      } else {
+        throw new Error('Payment Key Hashの取得に失敗しました。ウォレットアドレスの形式を確認してください。')
+      }
+      
+      console.log('ForgeScript successfully created as Native script')
       
       // Generate clean asset name
       const cleanName = metadata.name.replace(/[^a-zA-Z0-9]/g, '').substring(0, 32)
@@ -166,9 +218,10 @@ export function useMintWithMesh() {
       
       // Add the minting operation
       console.log('Adding mint asset to transaction...')
+      console.log('ForgeScript type:', forgeScript.type || 'unknown')
       
-      // Use the original change address for recipient (not the formatted one)
-      // Most wallets expect the original format they provided
+      // For Native scripts, we don't need redeemer
+      // Simplified mint asset call for Native script
       tx.mintAsset(
         forgeScript,
         {
@@ -176,11 +229,21 @@ export function useMintWithMesh() {
           assetQuantity: "1",
           metadata: nftMetadata,
           label: "721",
-          recipient: {
-            address: changeAddress // Use original address from wallet
-          }
+          recipient: changeAddress // Use original address from wallet
         }
       )
+      
+      // Set collateral for the transaction (required for script transactions)
+      try {
+        const collateralUtxos = await walletApi.getCollateral()
+        if (collateralUtxos && collateralUtxos.length > 0) {
+          console.log('Setting collateral UTxOs:', collateralUtxos.length)
+          tx.setCollateral(collateralUtxos)
+        }
+      } catch (collateralError) {
+        console.warn('Could not set collateral:', collateralError)
+        // Continue without collateral (not strictly required for Native scripts)
+      }
       
       console.log('Building transaction...')
       
