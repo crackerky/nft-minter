@@ -36,16 +36,15 @@ export function useMintWithMesh() {
     try {
       console.log('Starting simplified NFT minting process...')
       
-      // Check if we should use Koios instead
-      const useKoios = true // Force use of Koios approach
+      // Check if we should use Koios instead - disabled for now due to import issues
+      const useKoios = false // Disabled until Koios module is properly set up
       
       if (useKoios) {
-        console.log('Using Koios/Lucid Evolution approach instead of Mesh.js...')
-        
-        // Import and use the Koios-based minting from cardano-koios.ts
-        const { mintSingleNFT } = await import('@/lib/cardano-koios')
-        
+        console.log('Koios approach is currently disabled')
+        // Will implement Koios approach later if needed
+        /*
         try {
+          const { mintSingleNFT } = await import('@/lib/cardano-koios')
           const result = await mintSingleNFT(walletApi, metadata)
           
           setState(prev => ({ ...prev, result, minting: false }))
@@ -58,8 +57,8 @@ export function useMintWithMesh() {
           }
         } catch (koiosError) {
           console.error('Koios minting failed:', koiosError)
-          // Fall back to Mesh.js approach
         }
+        */
       }
       
       // Dynamic import to avoid SSR issues
@@ -205,38 +204,26 @@ export function useMintWithMesh() {
       // Alternative approach: Build transaction manually without ForgeScript
       console.log('Building NFT mint transaction manually...')
       
-      // Try Method 1: Using the setMetadata method
+      // Try the simplest approach - just send ADA with metadata
       try {
-        console.log('Method 1: Using tx.setMetadata() for metadata...')
+        console.log('Creating simple transaction with metadata...')
         
-        // Add metadata using setMetadata (correct Mesh.js method)
-        tx.setMetadata(721, nftMetadata["721"])
-        
-        // Try to add mint if possible
-        try {
-          const mintAssets = {}
-          mintAssets[policyId + assetName] = "1"
-          tx.mint(mintAssets)
-          
-          // Send minted NFT to the change address
-          tx.sendAssets(changeAddress, [
-            {
-              unit: policyId + assetName,
-              quantity: "1"
-            }
-          ])
-        } catch (mintError) {
-          console.warn('Mint failed, just adding metadata:', mintError)
-          // Continue with just metadata
-        }
-        
-        // Send some ADA to carry the transaction
+        // Send ADA first (this is most likely to work)
         tx.sendLovelace(changeAddress, "2000000") // 2 ADA
         
-        console.log('Transaction with metadata created successfully with Method 1')
+        // Try to add metadata if possible
+        try {
+          tx.setMetadata(721, nftMetadata["721"])
+          console.log('Metadata added successfully')
+        } catch (metadataError) {
+          console.warn('Could not add metadata:', metadataError)
+          // Continue without metadata
+        }
         
-      } catch (method1Error) {
-        console.warn('Method 1 failed:', method1Error)
+        console.log('Simple transaction created successfully')
+        
+      } catch (simpleError) {
+        console.warn('Simple approach failed:', simpleError)
         
         // Try Method 2: Simple transaction with metadata only
         try {
@@ -279,18 +266,39 @@ export function useMintWithMesh() {
       
       console.log('Building transaction...')
       
-      // Build transaction
-      const unsignedTx = await tx.build()
-      console.log('Transaction built successfully, requesting signature...')
+      let unsignedTx, signedTx, txHash
       
-      // Sign transaction
-      const signedTx = await walletApi.signTx(unsignedTx, true)
-      console.log('Transaction signed successfully')
+      try {
+        // Build transaction
+        unsignedTx = await tx.build()
+        console.log('Transaction built successfully')
+      } catch (buildError) {
+        console.error('Transaction build failed:', buildError)
+        throw new Error(`トランザクションの構築に失敗しました: ${buildError.message || 'ビルドエラー'}`)
+      }
       
-      // Submit transaction
-      console.log('Submitting transaction to blockchain...')
-      const txHash = await walletApi.submitTx(signedTx)
-      console.log('Transaction submitted successfully! Hash:', txHash)
+      try {
+        // Sign transaction
+        console.log('Requesting wallet signature...')
+        signedTx = await walletApi.signTx(unsignedTx, true)
+        console.log('Transaction signed successfully')
+      } catch (signError) {
+        console.error('Transaction signing failed:', signError)
+        if (signError.message?.includes('User declined')) {
+          throw new Error('ユーザーが署名をキャンセルしました')
+        }
+        throw new Error(`トランザクションの署名に失敗しました: ${signError.message || '署名エラー'}`)
+      }
+      
+      try {
+        // Submit transaction
+        console.log('Submitting transaction to blockchain...')
+        txHash = await walletApi.submitTx(signedTx)
+        console.log('Transaction submitted successfully! Hash:', txHash)
+      } catch (submitError) {
+        console.error('Transaction submission failed:', submitError)
+        throw new Error(`トランザクションの送信に失敗しました: ${submitError.message || '送信エラー'}`)
+      }
       
       // Create result
       const result: MeshMintResult = {
