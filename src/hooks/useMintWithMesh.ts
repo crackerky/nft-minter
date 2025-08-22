@@ -193,70 +193,104 @@ export function useMintWithMesh() {
       
       console.log('Metadata created:', nftMetadata)
       
-      // Create transaction
-      const tx = new Transaction({ initiator: walletApi })
-      
-      if (provider) {
-        // Add provider if available
-        console.log('Adding provider to transaction')
+      // Create transaction with proper configuration
+      let tx
+      try {
+        // Try with just wallet API, no provider
+        console.log('Creating transaction with wallet API only...')
+        tx = new Transaction({ initiator: walletApi })
+        console.log('Transaction object created successfully')
+      } catch (txError) {
+        console.error('Failed to create transaction object:', txError)
+        
+        // Try alternative transaction creation
+        try {
+          console.log('Trying alternative transaction creation...')
+          // Create without any parameters and set wallet later
+          tx = new Transaction()
+          tx.setWallet(walletApi)
+          console.log('Alternative transaction creation successful')
+        } catch (altTxError) {
+          console.error('Alternative transaction creation also failed:', altTxError)
+          throw new Error('トランザクションオブジェクトの作成に失敗しました')
+        }
       }
       
       // Alternative approach: Build transaction manually without ForgeScript
       console.log('Building NFT mint transaction manually...')
       
-      // Try the simplest approach - just send ADA with metadata
+      // Try the simplest approach - just send ADA
       try {
-        console.log('Creating simple transaction with metadata...')
+        console.log('Creating simple transaction...')
+        console.log('Change address:', changeAddress)
+        
+        // Validate address before using
+        if (!changeAddress) {
+          throw new Error('No change address available')
+        }
         
         // Send ADA first (this is most likely to work)
-        tx.sendLovelace(changeAddress, "2000000") // 2 ADA
+        const recipient = changeAddress
+        const lovelaceAmount = "2000000" // 2 ADA
+        
+        console.log(`Sending ${lovelaceAmount} lovelace to ${recipient.substring(0, 20)}...`)
+        tx.sendLovelace(recipient, lovelaceAmount)
         
         // Try to add metadata if possible
         try {
+          console.log('Attempting to add metadata...')
           tx.setMetadata(721, nftMetadata["721"])
           console.log('Metadata added successfully')
         } catch (metadataError) {
           console.warn('Could not add metadata:', metadataError)
-          // Continue without metadata
+          // Continue without metadata - just send ADA
         }
         
         console.log('Simple transaction created successfully')
         
       } catch (simpleError) {
-        console.warn('Simple approach failed:', simpleError)
+        console.error('Simple approach failed:', simpleError)
         
-        // Try Method 2: Simple transaction with metadata only
+        // Try Method 2: Even simpler - just send ADA
         try {
-          console.log('Method 2: Creating metadata-only transaction...')
+          console.log('Method 2: Most basic transaction...')
           
-          // Use setMetadata with simplified metadata
-          const simpleMetadata = {
-            [assetName]: {
-              "name": metadata.name,
-              "description": metadata.description,
-              "image": metadata.image,
-              "mediaType": "image/png"
-            }
+          // Ensure we have a valid address
+          const validAddress = changeAddress || (await walletApi.getChangeAddress())
+          
+          if (!validAddress) {
+            throw new Error('Could not get valid address from wallet')
           }
           
-          tx.setMetadata(721, simpleMetadata)
+          console.log('Using address:', validAddress.substring(0, 20) + '...')
           
-          // Send a small amount of ADA to self (this will carry the metadata)
-          tx.sendLovelace(changeAddress, "2000000") // 2 ADA
+          // Just send ADA, no metadata
+          tx.sendLovelace(validAddress, "1500000") // 1.5 ADA
           
-          console.log('Metadata-only transaction created successfully with Method 2')
+          console.log('Basic ADA transaction created successfully with Method 2')
           
         } catch (method2Error) {
-          console.warn('Method 2 also failed:', method2Error)
+          console.error('Method 2 also failed:', method2Error)
           
-          // Final fallback: Most basic transaction
-          console.log('Final fallback: Creating most basic transaction...')
+          // Final fallback: Try to create empty transaction and build it
+          console.log('Final fallback: Creating empty transaction...')
           
           try {
-            // Just send ADA without any metadata
-            tx.sendLovelace(changeAddress, "2000000") // 2 ADA
+            // Get fresh address
+            const freshAddress = await walletApi.getChangeAddress()
+            console.log('Fresh address obtained:', freshAddress?.substring(0, 20))
             
-            console.log('Basic transaction created (no metadata)')
+            if (freshAddress) {
+              // Create new transaction instance
+              const simpleTx = new Transaction({ initiator: walletApi })
+              simpleTx.sendLovelace(freshAddress, "1000000") // 1 ADA
+              
+              // Replace the main tx with this simple one
+              tx = simpleTx
+              console.log('Fallback transaction created')
+            } else {
+              throw new Error('No valid address available from wallet')
+            }
           } catch (finalError) {
             console.error('Even basic transaction failed:', finalError)
             throw new Error('トランザクション作成に完全に失敗しました。ウォレットの状態を確認してください。')
