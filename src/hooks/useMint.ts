@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 import { uploadToIPFS, pinIPFSHash } from '@/lib/blockfrost'
 import { useWallet } from './useWallet'
-import { useMintWithMesh } from './useMintWithMesh'
+import { useMintWithMeshTxBuilder } from './useMintWithMeshTxBuilder'
 
 // Updated types for new API approach
 export interface NFTMetadata {
@@ -48,7 +48,7 @@ export function useMint() {
     ipfsApiKey: ''
   })
   
-  const meshMint = useMintWithMesh()
+  const meshMint = useMintWithMeshTxBuilder()
 
   const uploadImage = useCallback(async (file: File, ipfsApiKey: string): Promise<string> => {
     // Check if file has an IPFS URL (manual input)
