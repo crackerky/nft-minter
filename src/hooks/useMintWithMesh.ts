@@ -333,12 +333,33 @@ export function useMintWithMesh() {
           }
         } catch (minimalError) {
           console.error('Minimal configuration also failed:', minimalError)
-          throw new Error('トランザクションの初期化に失敗しました。ウォレットとネットワークの接続を確認してください。')
+          // Don't throw here - tx will be undefined, and we'll handle it later
+          tx = null
         }
       }
       
       // Alternative approach: Build transaction manually without ForgeScript
       console.log('Building NFT mint transaction manually...')
+      
+      // Check if tx was created successfully
+      if (!tx) {
+        console.error('Transaction object was not created. Attempting to create a new one...')
+        
+        // Try to create a simple transaction
+        try {
+          const txConfig: any = { initiator: walletApi }
+          if (provider) {
+            txConfig.fetcher = provider
+            txConfig.submitter = provider
+            txConfig.evaluator = provider
+          }
+          tx = new Transaction(txConfig)
+          console.log('New transaction object created')
+        } catch (createError) {
+          console.error('Failed to create new transaction:', createError)
+          throw new Error('トランザクションオブジェクトの作成に完全に失敗しました')
+        }
+      }
       
       // Try the simplest approach - just send ADA
       try {
