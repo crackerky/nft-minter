@@ -182,12 +182,13 @@ export function useMintWithMesh() {
             }
             
             setState(prev => ({ ...prev, result, minting: false }))
+            offlineSuccess = true
             return result
             
           } catch (simpleError) {
             console.warn('Method 2 (Simple) also failed:', simpleError)
-            console.log('Falling back to online providers...')
-            // Continue to online mode
+            console.log('All offline methods failed. Falling back to online providers...')
+            offlineSuccess = false
           }
         }
       }
@@ -303,7 +304,8 @@ export function useMintWithMesh() {
       let tx
       
       if (!provider) {
-        throw new Error('プロバイダーが初期化されていません。ネットワーク接続を確認してください。')
+        console.warn('No provider available - transaction building will likely fail')
+        // Don't throw here - let's try to continue and handle the error later
       }
       
       try {
@@ -400,14 +402,21 @@ export function useMintWithMesh() {
             console.log('Fresh address obtained:', freshAddress?.substring(0, 20))
             
             if (freshAddress) {
-              // Create new transaction instance
-              const simpleTx = new Transaction({ initiator: walletApi })
+              // Create new transaction instance WITH provider if available
+              const txConfig: any = { initiator: walletApi }
+              if (provider) {
+                txConfig.fetcher = provider
+                txConfig.submitter = provider
+                txConfig.evaluator = provider
+              }
+              
+              const simpleTx = new Transaction(txConfig)
               simpleTx.sendLovelace(freshAddress, "1000000") // 1 ADA
               
               // Replace the main tx with this simple one
               tx = simpleTx
-              console.log('Fallback transaction created')
-            } else {
+              console.log('Fallback transaction created', provider ? 'with provider' : 'without provider')
+            } else{
               throw new Error('No valid address available from wallet')
             }
           } catch (finalError) {
@@ -418,6 +427,16 @@ export function useMintWithMesh() {
       }
       
       console.log('Building transaction...')
+      
+      // If no provider and no tx object, we cannot continue
+      if (!tx) {
+        throw new Error('トランザクションオブジェクトの作成に失敗しました')
+      }
+      
+      if (!provider) {
+        console.error('WARNING: No provider available - build will likely fail')
+        throw new Error('APIプロバイダーが利用できません。KoiosまたはBlockfrostの接続を確認してください。')
+      }
       
       let unsignedTx, signedTx, txHash
       
