@@ -62,7 +62,7 @@ export function useMintWithMesh() {
       }
       
       // Dynamic import to avoid SSR issues
-      const { Transaction, ForgeScript, BlockfrostProvider, KoiosProvider, NativeScript, Mint, AssetMetadata } = await import('@meshsdk/core')
+      const { Transaction, ForgeScript, BlockfrostProvider, KoiosProvider, NativeScript, Mint, AssetMetadata, MeshTxBuilder, OfflineFetcher } = await import('@meshsdk/core')
       
       // Get wallet information
       const changeAddress = await walletApi.getChangeAddress()
@@ -111,35 +111,117 @@ export function useMintWithMesh() {
       
       console.log('Using address for forge script:', formattedAddress)
       
-      // Initialize provider - REQUIRED for transaction building
-      let provider
-      try {
-        // First try Koios (free, no API key required)
-        const networkName = NETWORK === 'mainnet' ? 'mainnet' : 'preprod'
-        console.log('Attempting to initialize Koios provider for', networkName)
+      // Check if we should try offline mode first
+      const useOfflineMode = process.env.NEXT_PUBLIC_ENABLE_OFFLINE_MODE === 'true'
+      let provider = null
+      
+      console.log('Offline mode enabled:', useOfflineMode)
+      
+      if (useOfflineMode) {
+        console.log('Attempting OFFLINE transaction building (no API required)...')
         
-        provider = new KoiosProvider(networkName)
-        console.log('Koios provider initialized successfully')
-      } catch (koiosError) {
-        console.warn('Koios provider failed:', koiosError)
-        
-        // Fallback to Blockfrost if we have a key
         try {
-          const blockfrostKey = NETWORK === 'mainnet' 
-            ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET
-            : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
+          // Try Method 1: MeshTxBuilder with offline approach
+          const { buildOfflineTransaction } = await import('@/lib/offline-tx-builder')
           
-          if (blockfrostKey) {
-            provider = new BlockfrostProvider(blockfrostKey)
-            console.log('Blockfrost provider initialized as fallback')
-          } else {
-            console.warn('No Blockfrost API key available')
-            throw new Error('No API key for Blockfrost')
+          const { unsignedTx, policyId, assetName } = await buildOfflineTransaction(
+            walletApi,
+            metadata
+          )
+          
+          console.log('Offline transaction built successfully!')
+          console.log('Policy ID:', policyId)
+          console.log('Asset name:', assetName)
+          
+          // Sign transaction
+          console.log('Requesting wallet signature...')
+          const signedTx = await walletApi.signTx(unsignedTx, true)
+          console.log('Transaction signed successfully')
+          
+          // Submit transaction
+          console.log('Submitting transaction to blockchain...')
+          const txHash = await walletApi.submitTx(signedTx)
+          console.log('Transaction submitted successfully! Hash:', txHash)
+          
+          // Success - return early
+          const result: MeshMintResult = {
+            success: true,
+            txHash,
+            message: `NFTミント成功！ ${metadata.name} が作成されました。（オフラインモード）`,
+            policyId,
+            assetName
           }
-        } catch (blockfrostError) {
-          console.error('All provider initialization failed:', blockfrostError)
-          // We'll continue without a provider but transaction building might fail
-          provider = null
+          
+          setState(prev => ({ ...prev, result, minting: false }))
+          return result
+          
+        } catch (offlineError) {
+          console.warn('Method 1 (MeshTxBuilder) failed:', offlineError)
+          
+          // Try Method 2: Simple Transaction without provider
+          try {
+            console.log('Trying Method 2: Simple offline transaction...')
+            const { buildSimpleOfflineTransaction } = await import('@/lib/offline-tx-builder')
+            
+            const { unsignedTx, policyId, assetName } = await buildSimpleOfflineTransaction(
+              walletApi,
+              metadata
+            )
+            
+            console.log('Simple offline transaction built!')
+            
+            const signedTx = await walletApi.signTx(unsignedTx, true)
+            const txHash = await walletApi.submitTx(signedTx)
+            
+            const result: MeshMintResult = {
+              success: true,
+              txHash,
+              message: `トランザクション成功！ ${metadata.name} (シンプルモード)`,
+              policyId,
+              assetName
+            }
+            
+            setState(prev => ({ ...prev, result, minting: false }))
+            return result
+            
+          } catch (simpleError) {
+            console.warn('Method 2 (Simple) also failed:', simpleError)
+            console.log('Falling back to online providers...')
+            // Continue to online mode
+          }
+        }
+      }
+      
+      // Fallback to online providers if offline mode failed
+      if (!provider) {
+        try {
+          // First try Koios (free, no API key required)
+          const networkName = NETWORK === 'mainnet' ? 'mainnet' : 'preprod'
+          console.log('Attempting to initialize Koios provider for', networkName)
+          
+          provider = new KoiosProvider(networkName)
+          console.log('Koios provider initialized successfully')
+        } catch (koiosError) {
+          console.warn('Koios provider failed:', koiosError)
+          
+          // Fallback to Blockfrost if we have a key
+          try {
+            const blockfrostKey = NETWORK === 'mainnet' 
+              ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET
+              : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
+            
+            if (blockfrostKey) {
+              provider = new BlockfrostProvider(blockfrostKey)
+              console.log('Blockfrost provider initialized as fallback')
+            } else {
+              console.warn('No Blockfrost API key available')
+              throw new Error('No API key for Blockfrost')
+            }
+          } catch (blockfrostError) {
+            console.error('All provider initialization failed:', blockfrostError)
+            // We'll continue without a provider but transaction building might fail
+            provider = null
+          }
         }
       }
       
