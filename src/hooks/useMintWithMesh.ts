@@ -192,7 +192,7 @@ export function useMintWithMesh() {
         }
       }
       
-      // Fallback to online providers if offline mode failed
+      // Always initialize provider for fallback (even if offline mode is enabled)
       if (!provider) {
         try {
           // First try Koios (free, no API key required)
@@ -215,11 +215,10 @@ export function useMintWithMesh() {
               console.log('Blockfrost provider initialized as fallback')
             } else {
               console.warn('No Blockfrost API key available')
-              throw new Error('No API key for Blockfrost')
+              // Don't throw here - let it be null
             }
           } catch (blockfrostError) {
             console.error('All provider initialization failed:', blockfrostError)
-            // We'll continue without a provider but transaction building might fail
             provider = null
           }
         }

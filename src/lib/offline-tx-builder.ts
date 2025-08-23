@@ -216,43 +216,67 @@ export async function buildOfflineTransaction(
 
 /**
  * 最もシンプルなオフライントランザクション構築
+ * 注意: Transaction APIは内部的にプロバイダーを必要とするため、
+ * 完全なオフラインは不可能。代わりにMeshTxBuilderを使用する。
  */
 export async function buildSimpleOfflineTransaction(
   walletApi: any,
   metadata: any
 ) {
-  console.log('Building SIMPLE offline transaction...')
+  console.log('Building SIMPLE offline transaction with raw CBOR...')
   
-  const { Transaction } = await import('@meshsdk/core')
-  
-  // Get wallet data
-  const utxos = await walletApi.getUtxos()
-  const changeAddress = await walletApi.getChangeAddress()
-  
-  console.log('UTxOs available:', utxos.length)
-  console.log('Change address:', changeAddress.substring(0, 20) + '...')
-  
-  // Create transaction WITHOUT provider
-  const tx = new Transaction({ initiator: walletApi })
-  
-  // Simple send transaction with metadata
-  tx.sendLovelace(changeAddress, '2000000') // Send 2 ADA to self
-  
-  // Add metadata
   try {
-    tx.setMetadata(674, { msg: [`NFT: ${metadata.name}`] })
-  } catch (e) {
-    console.warn('Could not add metadata:', e)
-  }
-  
-  // Build without provider (uses wallet's UTxOs)
-  console.log('Building transaction...')
-  const unsignedTx = await tx.build()
-  
-  return {
-    unsignedTx,
-    policyId: 'simple_mint',
-    assetName: metadata.name
+    // Get wallet data
+    const utxos = await walletApi.getUtxos()
+    const changeAddress = await walletApi.getChangeAddress()
+    const networkId = await walletApi.getNetworkId()
+    
+    console.log('UTxOs available:', utxos.length)
+    console.log('Change address:', changeAddress.substring(0, 20) + '...')
+    console.log('Network ID:', networkId)
+    
+    // Import necessary tools
+    const { MeshTxBuilder } = await import('@meshsdk/core')
+    
+    // Use protocol params based on network
+    const params = networkId === 1 ? MAINNET_PROTOCOL_PARAMS : PREPROD_PROTOCOL_PARAMS
+    
+    // Create a minimal transaction builder
+    const txBuilder = new MeshTxBuilder({
+      params,
+      verbose: false // Less verbose for simple mode
+    })
+    
+    // Set available UTxOs
+    txBuilder.selectUtxosFrom(utxos)
+    
+    // Simple output to self (no minting for now)
+    txBuilder.txOut(changeAddress, [
+      { unit: 'lovelace', quantity: '2000000' }
+    ])
+    
+    // Set change address
+    txBuilder.changeAddress(changeAddress)
+    
+    // Add simple metadata
+    try {
+      txBuilder.metadataValue('674', { msg: [`NFT: ${metadata.name}`] })
+    } catch (e) {
+      console.warn('Could not add metadata:', e)
+    }
+    
+    // Complete transaction
+    console.log('Completing transaction...')
+    const unsignedTx = txBuilder.completeSync()
+    
+    return {
+      unsignedTx,
+      policyId: 'offline_simple',
+      assetName: metadata.name
+    }
+  } catch (error) {
+    console.error('Simple offline transaction failed:', error)
+    throw error
   }
 }
 
