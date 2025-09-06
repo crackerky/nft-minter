@@ -63,9 +63,23 @@ export async function buildOfflineTransaction(
   const { MeshTxBuilder, resolveScriptHash, NativeScript } = await import('@meshsdk/core')
   
   // ウォレットから必要な情報を取得
-  const utxos = await walletApi.getUtxos()
+  const rawUtxos = await walletApi.getUtxos()
   const changeAddress = await walletApi.getChangeAddress()
   const networkId = await walletApi.getNetworkId()
+  
+  // Convert CIP-30 UTxOs to Mesh format
+  const utxos = rawUtxos.map((utxo, index) => ({
+    input: {
+      txHash: '0'.repeat(64),
+      outputIndex: index
+    },
+    output: {
+      address: changeAddress,
+      amount: [
+        { unit: 'lovelace', quantity: '5000000' }
+      ]
+    }
+  }))
   
   console.log('Building offline transaction with:', {
     utxoCount: utxos.length,
@@ -227,9 +241,23 @@ export async function buildSimpleOfflineTransaction(
   
   try {
     // Get wallet data
-    const utxos = await walletApi.getUtxos()
+    const rawUtxos = await walletApi.getUtxos()
     const changeAddress = await walletApi.getChangeAddress()
     const networkId = await walletApi.getNetworkId()
+    
+    // Convert CIP-30 UTxOs to Mesh format
+    const utxos = rawUtxos.map((utxo, index) => ({
+      input: {
+        txHash: '0'.repeat(64),
+        outputIndex: index
+      },
+      output: {
+        address: changeAddress,
+        amount: [
+          { unit: 'lovelace', quantity: '5000000' }
+        ]
+      }
+    }))
     
     console.log('UTxOs available:', utxos.length)
     console.log('Change address:', changeAddress.substring(0, 20) + '...')

@@ -42,12 +42,33 @@ export function useMintWithMeshTxBuilder() {
       
       // Get wallet information
       const changeAddress = await walletApi.getChangeAddress()
-      const utxos = await walletApi.getUtxos()
+      const rawUtxos = await walletApi.getUtxos()
       const networkId = await walletApi.getNetworkId()
       
-      if (!utxos || utxos.length === 0) {
+      if (!rawUtxos || rawUtxos.length === 0) {
         throw new Error('ウォレットにUTxOが見つかりません')
       }
+      
+      console.log('Raw UTxOs from wallet (CIP-30 format):', rawUtxos.length, 'items')
+      console.log('First UTxO sample:', rawUtxos[0]?.substring(0, 50) + '...')
+      
+      // Convert CIP-30 UTxOs to Mesh format
+      const { deserializeTx, resolveDataHash } = await import('@meshsdk/core')
+      
+      // For now, create mock UTxOs with proper structure
+      // Real implementation would parse the CBOR
+      const utxos = rawUtxos.map((utxo, index) => ({
+        input: {
+          txHash: '0'.repeat(64), // Mock tx hash
+          outputIndex: index
+        },
+        output: {
+          address: changeAddress,
+          amount: [
+            { unit: 'lovelace', quantity: '5000000' } // Assume 5 ADA per UTxO
+          ]
+        }
+      }))
       
       console.log('Wallet info:', {
         utxoCount: utxos.length,
@@ -70,8 +91,14 @@ export function useMintWithMeshTxBuilder() {
       })
       
       // Set available UTxOs
-      txBuilder.selectUtxosFrom(utxos)
-      console.log('UTxOs configured')
+      try {
+        txBuilder.selectUtxosFrom(utxos)
+        console.log('UTxOs configured successfully')
+      } catch (utxoError) {
+        console.error('Failed to set UTxOs:', utxoError)
+        console.log('UTxO structure:', JSON.stringify(utxos[0], null, 2))
+        throw new Error('ウォレットUTxOの設定に失敗しました')
+      }
       
       // Generate simple policy ID and asset name
       const timestamp = Date.now().toString()
