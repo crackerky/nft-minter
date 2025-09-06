@@ -66,7 +66,7 @@ export function useMintWithMeshTxBuilder() {
       console.log('Creating MeshTxBuilder (no provider)...')
       const txBuilder = new MeshTxBuilder({
         params: protocolParams,
-        verbose: false // Less verbose for cleaner logs
+        verbose: true // Enable verbose for debugging
       })
       
       // Set available UTxOs
@@ -105,8 +105,22 @@ export function useMintWithMeshTxBuilder() {
         
         // Complete transaction
         console.log('Completing transaction...')
-        const unsignedTx = txBuilder.completeSync()
-        console.log('✅ Transaction built successfully!')
+        console.log('TxBuilder state before completion:', {
+          hasInputs: txBuilder.meshTxBuilderBody?.inputs?.length > 0,
+          hasOutputs: txBuilder.meshTxBuilderBody?.outputs?.length > 0,
+          hasChangeAddress: !!txBuilder.meshTxBuilderBody?.changeAddress,
+          protocolParams: !!protocolParams
+        })
+        
+        let unsignedTx
+        try {
+          unsignedTx = txBuilder.completeSync()
+          console.log('✅ Transaction built successfully!')
+        } catch (completeSyncError) {
+          console.error('completeSync error details:', completeSyncError)
+          console.error('TxBuilder body:', JSON.stringify(txBuilder.meshTxBuilderBody, null, 2))
+          throw completeSyncError
+        }
         
         // Sign transaction
         console.log('Requesting wallet signature...')
