@@ -67,14 +67,17 @@ export async function buildOfflineTransaction(
   const changeAddress = await walletApi.getChangeAddress()
   const networkId = await walletApi.getNetworkId()
   
-  // Convert CIP-30 UTxOs to Mesh format
+  // Convert CIP-30 UTxOs to Mesh format with address conversion
+  const { ensureBech32Address } = await import('./address-converter')
+  const bech32Address = await ensureBech32Address(changeAddress, networkId)
+  
   const utxos = rawUtxos.map((utxo, index) => ({
     input: {
       txHash: '0'.repeat(64),
       outputIndex: index
     },
     output: {
-      address: changeAddress,
+      address: bech32Address,
       amount: [
         { unit: 'lovelace', quantity: '5000000' }
       ]
@@ -164,8 +167,8 @@ export async function buildOfflineTransaction(
     txBuilder.mint('1', policyId, assetName)
   }
   
-  // NFTを含むアウトプットを追加
-  txBuilder.txOut(changeAddress, [
+  // NFTを含むアウトプットを追加 (bech32アドレス使用)
+  txBuilder.txOut(bech32Address, [
     { unit: 'lovelace', quantity: '2000000' },
     { unit: policyId + assetName, quantity: '1' }
   ])
@@ -194,8 +197,8 @@ export async function buildOfflineTransaction(
     }
   }
   
-  // おつりアドレスを設定
-  txBuilder.changeAddress(changeAddress)
+  // おつりアドレスを設定 (bech32アドレス使用)
+  txBuilder.changeAddress(bech32Address)
   
   // 必要な署名者を設定
   try {

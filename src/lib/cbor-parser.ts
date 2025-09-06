@@ -117,18 +117,32 @@ export async function parseCIP30Utxo(cborHex: string): Promise<ParsedUtxo> {
  */
 export async function parseCIP30Utxos(
   cborUtxos: string[],
-  walletAddress: string
+  walletAddress: string,
+  networkId: number = 0
 ): Promise<ParsedUtxo[]> {
+  console.log('Parsing', cborUtxos.length, 'UTxOs with address:', walletAddress.substring(0, 20) + '...')
+  
+  // アドレス形式を確認し、必要に応じて変換
+  const { ensureBech32Address } = await import('./address-converter')
+  const bech32Address = await ensureBech32Address(walletAddress, networkId)
+  
+  console.log('Address conversion:', {
+    original: walletAddress.substring(0, 20) + '...',
+    converted: bech32Address.substring(0, 20) + '...',
+    networkId
+  })
+  
   const parsedUtxos = await Promise.all(
     cborUtxos.map(async (cbor, index) => {
       const parsed = await parseCIP30Utxo(cbor)
-      // アドレスをウォレットから取得したもので上書き
-      parsed.output.address = walletAddress
+      // bech32アドレスを使用
+      parsed.output.address = bech32Address
       parsed.input.outputIndex = index
       return parsed
     })
   )
   
+  console.log('Parsed UTxOs:', parsedUtxos.length, '個')
   return parsedUtxos
 }
 

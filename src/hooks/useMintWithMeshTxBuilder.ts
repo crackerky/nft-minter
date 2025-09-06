@@ -52,12 +52,17 @@ export function useMintWithMeshTxBuilder() {
       console.log('Raw UTxOs from wallet (CIP-30 format):', rawUtxos.length, 'items')
       console.log('First UTxO sample:', rawUtxos[0]?.substring(0, 50) + '...')
       
-      // Parse CIP-30 UTxOs to Mesh format
+      // Parse CIP-30 UTxOs to Mesh format with address conversion
       const { parseCIP30Utxos } = await import('@/lib/cbor-parser')
-      const utxos = await parseCIP30Utxos(rawUtxos, changeAddress)
+      const utxos = await parseCIP30Utxos(rawUtxos, changeAddress, networkId)
       
       console.log('Parsed UTxOs:', utxos.length)
       console.log('First parsed UTxO:', JSON.stringify(utxos[0], null, 2))
+      
+      // Ensure we have the correct bech32 address for transaction building
+      const { ensureBech32Address } = await import('@/lib/address-converter')
+      const bech32ChangeAddress = await ensureBech32Address(changeAddress, networkId)
+      console.log('Using bech32 change address:', bech32ChangeAddress.substring(0, 20) + '...')
       
       console.log('Wallet info:', {
         utxoCount: utxos.length,
@@ -101,13 +106,13 @@ export function useMintWithMeshTxBuilder() {
       
       // Build simple transaction
       try {
-        // Send 2 ADA to self
-        txBuilder.txOut(changeAddress, [
+        // Send 2 ADA to self (using bech32 address)
+        txBuilder.txOut(bech32ChangeAddress, [
           { unit: 'lovelace', quantity: '2000000' }
         ])
         
-        // Set change address
-        txBuilder.changeAddress(changeAddress)
+        // Set change address (using bech32 address)
+        txBuilder.changeAddress(bech32ChangeAddress)
         
         // Add simple metadata
         txBuilder.metadataValue('674', {
@@ -195,12 +200,12 @@ export function useMintWithMeshTxBuilder() {
           // Manually set UTxOs
           minimalTxBuilder.selectUtxosFrom(utxos)
           
-          // Just send 1 ADA to self, no metadata
-          minimalTxBuilder.txOut(changeAddress, [
+          // Just send 1 ADA to self, no metadata (using bech32 address)
+          minimalTxBuilder.txOut(bech32ChangeAddress, [
             { unit: 'lovelace', quantity: '1000000' }
           ])
           
-          minimalTxBuilder.changeAddress(changeAddress)
+          minimalTxBuilder.changeAddress(bech32ChangeAddress)
           
           const unsignedTx = minimalTxBuilder.completeSync()
           const signedTx = await walletApi.signTx(unsignedTx, true)
