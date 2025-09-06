@@ -74,13 +74,45 @@ export default function TestMintPage() {
       const addr = addresses[0] || await api.getChangeAddress()
       setAddress(addr)
       
-      // Get balance
-      const balanceHex = await api.getBalance()
-      const balanceNum = parseInt(balanceHex, 16) / 1000000
-      setBalance(balanceNum.toFixed(2))
+      // Get balance with proper error handling
+      try {
+        const balanceHex = await api.getBalance()
+        console.log('Balance hex from wallet:', balanceHex)
+        
+        if (balanceHex && typeof balanceHex === 'string') {
+          const balanceNum = parseInt(balanceHex.replace('0x', ''), 16) / 1000000
+          if (!isNaN(balanceNum) && isFinite(balanceNum)) {
+            setBalance(balanceNum.toFixed(2))
+          } else {
+            setBalance('0.00')
+            console.warn('Invalid balance calculation:', balanceNum)
+          }
+        } else {
+          setBalance('N/A')
+          console.warn('Invalid balance format:', balanceHex)
+        }
+      } catch (balanceError) {
+        console.error('Balance retrieval error:', balanceError)
+        setBalance('Error')
+      }
       
       setStatus(`Connected to ${walletName}`)
-      console.log('Wallet connected:', { address: addr, balance: balanceNum })
+      
+      // Additional wallet info for debugging
+      try {
+        const networkId = await api.getNetworkId()
+        const utxos = await api.getUtxos()
+        console.log('Wallet connected successfully:', {
+          walletName,
+          address: addr?.substring(0, 20) + '...',
+          balance: balanceHex,
+          networkId,
+          utxoCount: utxos?.length || 0
+        })
+        console.log('Raw UTxOs:', utxos?.slice(0, 2)) // First 2 UTxOs for debugging
+      } catch (debugError) {
+        console.warn('Debug info failed:', debugError)
+      }
       
     } catch (error) {
       console.error('Connection error:', error)
@@ -95,25 +127,38 @@ export default function TestMintPage() {
     }
 
     try {
-      setStatus('Starting mint process...')
+      setStatus('🚀 Starting real NFT mint process...')
       
+      const timestamp = Date.now()
       const metadata = {
-        name: `TestNFT_${Date.now()}`,
-        description: 'Test NFT created by automated minter',
-        image: 'ipfs://QmTest123' // Dummy IPFS hash
+        name: `RealNFT_${timestamp}`,
+        description: `Real NFT minted on ${new Date().toISOString()} using Yoroi wallet`,
+        image: 'ipfs://QmRealNFTExample123456789',
+        creator: 'Claude Code NFT Minter',
+        mintedBy: 'Yoroi Wallet'
       }
       
-      console.log('Minting with metadata:', metadata)
+      console.log('🎨 Starting REAL NFT mint with metadata:', metadata)
+      console.log('🔗 Using wallet API:', {
+        address: address.substring(0, 20) + '...',
+        balance: balance + ' ADA'
+      })
+      
+      setStatus('⚡ Building transaction...')
       const result = await mintNFT(walletApi, metadata)
       
       if (result.success) {
         setTxHash(result.txHash || '')
-        setStatus(`Success! TX: ${result.txHash}`)
-        console.log('Mint successful:', result)
+        setStatus(`🎉 SUCCESS! Real NFT minted! TX: ${result.txHash}`)
+        console.log('🏆 REAL NFT MINT SUCCESSFUL:', result)
+        
+        // Show success details
+        alert(`🎉 NFT Successfully Minted!\n\nNFT Name: ${metadata.name}\nTx Hash: ${result.txHash}\n\nCheck CardanoScan for confirmation!`)
       }
     } catch (error) {
-      console.error('Mint error:', error)
-      setStatus(`Mint failed: ${error.message}`)
+      console.error('❌ REAL NFT Mint error:', error)
+      setStatus(`❌ Real mint failed: ${error.message}`)
+      alert(`Mint failed: ${error.message}\n\nCheck console for details.`)
     }
   }
 
