@@ -52,23 +52,12 @@ export function useMintWithMeshTxBuilder() {
       console.log('Raw UTxOs from wallet (CIP-30 format):', rawUtxos.length, 'items')
       console.log('First UTxO sample:', rawUtxos[0]?.substring(0, 50) + '...')
       
-      // Convert CIP-30 UTxOs to Mesh format
-      const { deserializeTx, resolveDataHash } = await import('@meshsdk/core')
+      // Parse CIP-30 UTxOs to Mesh format
+      const { parseCIP30Utxos } = await import('@/lib/cbor-parser')
+      const utxos = await parseCIP30Utxos(rawUtxos, changeAddress)
       
-      // For now, create mock UTxOs with proper structure
-      // Real implementation would parse the CBOR
-      const utxos = rawUtxos.map((utxo, index) => ({
-        input: {
-          txHash: '0'.repeat(64), // Mock tx hash
-          outputIndex: index
-        },
-        output: {
-          address: changeAddress,
-          amount: [
-            { unit: 'lovelace', quantity: '5000000' } // Assume 5 ADA per UTxO
-          ]
-        }
-      }))
+      console.log('Parsed UTxOs:', utxos.length)
+      console.log('First parsed UTxO:', JSON.stringify(utxos[0], null, 2))
       
       console.log('Wallet info:', {
         utxoCount: utxos.length,
@@ -132,20 +121,41 @@ export function useMintWithMeshTxBuilder() {
         
         // Complete transaction
         console.log('Completing transaction...')
+        // Log detailed transaction state
+        const txBody = txBuilder.meshTxBuilderBody
         console.log('TxBuilder state before completion:', {
-          hasInputs: txBuilder.meshTxBuilderBody?.inputs?.length > 0,
-          hasOutputs: txBuilder.meshTxBuilderBody?.outputs?.length > 0,
-          hasChangeAddress: !!txBuilder.meshTxBuilderBody?.changeAddress,
-          protocolParams: !!protocolParams
+          inputs: txBody?.inputs?.length || 0,
+          outputs: txBody?.outputs?.length || 0,
+          changeAddress: txBody?.changeAddress || 'none',
+          metadata: Object.keys(txBody?.metadata || {}).length,
+          protocolParams: !!protocolParams,
+          utxoCount: utxos.length
         })
+        
+        console.log('First UTxO being used:', JSON.stringify(utxos[0], null, 2))
         
         let unsignedTx
         try {
+          console.log('Calling completeSync()...')
           unsignedTx = txBuilder.completeSync()
           console.log('✅ Transaction built successfully!')
+          console.log('Transaction length:', unsignedTx.length, 'characters')
+          console.log('Transaction preview:', unsignedTx.substring(0, 100) + '...')
         } catch (completeSyncError) {
-          console.error('completeSync error details:', completeSyncError)
-          console.error('TxBuilder body:', JSON.stringify(txBuilder.meshTxBuilderBody, null, 2))
+          console.error('completeSync error details:', {
+            message: completeSyncError.message,
+            name: completeSyncError.name,
+            stack: completeSyncError.stack
+          })
+          console.error('TxBuilder body at error:', JSON.stringify(txBuilder.meshTxBuilderBody, null, 2))
+          
+          // Try to get more specific error info
+          if (completeSyncError.message?.includes('UTxO')) {
+            throw new Error('ウォレットUTxOの処理に失敗しました: ' + completeSyncError.message)
+          } else if (completeSyncError.message?.includes('address')) {
+            throw new Error('アドレス処理エラー: ' + completeSyncError.message)
+          }
+          
           throw completeSyncError
         }
         
