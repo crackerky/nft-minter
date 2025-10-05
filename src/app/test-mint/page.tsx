@@ -16,9 +16,27 @@ export default function TestMintPage() {
 
   const { mintNFT, minting, error, result } = useMintWithMeshTxBuilder()
 
-  // Check for available wallets
+  // Initialize Cardano and check for available wallets
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      // Pre-load Cardano WASM module
+      import('@/lib/cardano-loader').then(async (loader) => {
+        try {
+          await loader.default.load()
+          console.log('✅ Cardano WASM pre-loaded successfully')
+        } catch (error) {
+          console.error('❌ Failed to pre-load Cardano WASM:', error)
+        }
+      })
+
+      // Run diagnostics in development
+      if (process.env.NODE_ENV === 'development') {
+        import('@/lib/cardano-diagnostics').then(async (diagnostics) => {
+          await diagnostics.diagnoseCardanoEnvironment()
+        })
+      }
+
+      // Check for wallets
       setTimeout(() => {
         const cardano = (window as any).cardano
         if (cardano) {
@@ -113,10 +131,14 @@ export default function TestMintPage() {
       let parsedBalance = 0
       if (typeof balanceResult === 'string' && balanceResult.length > 10) {
         try {
-          const CardanoWasm = await import('@emurgo/cardano-serialization-lib-browser')
+          // Use CardanoLoader for proper WASM initialization
+          const CardanoLoader = (await import('@/lib/cardano-loader')).default
+          await CardanoLoader.load()
+          const CSL = CardanoLoader.Cardano
+
           const cleanHex = balanceResult.replace(/^0x/, '')
           const bytes = Buffer.from(cleanHex, 'hex')
-          const value = CardanoWasm.Value.from_bytes(bytes)
+          const value = CSL.Value.from_bytes(bytes)
           const coinValue = value.coin()
           parsedBalance = parseInt(coinValue.to_str()) / 1000000
         } catch (parseError) {

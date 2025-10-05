@@ -42,11 +42,11 @@ const nextConfig = {
     // Handle WASM files explicitly
     config.module.rules.push({
       test: /\.wasm$/,
-      type: 'asset/resource',
-      generator: {
-        filename: 'static/wasm/[name].[hash][ext]'
-      }
+      type: 'webassembly/async',
     })
+
+    // Configure WASM output
+    config.output.webassemblyModuleFilename = 'static/wasm/[modulehash].wasm'
 
     // External WASM-dependent modules for SSR to prevent loading issues
     if (isServer) {
