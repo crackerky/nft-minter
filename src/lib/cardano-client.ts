@@ -1,4 +1,11 @@
 import { BLOCKFROST_PROJECT_ID, NETWORK, CIP25_METADATA_LABEL } from './constants'
+import {
+  withTimeout,
+  retryWalletOperation,
+  checkWalletReadiness,
+  signAndSubmitTransaction,
+  parseWalletError
+} from './wallet-helper'
 
 export interface NFTMetadata {
   name: string
@@ -45,9 +52,9 @@ export async function initLucid(dynamicApiKey?: string) {
       NETWORK === 'mainnet' ? 'Mainnet' : 'Preview'
     )
     currentApiKey = apiKeyToUse
-    console.log('Lucid initialized with Blockfrost provider')
+    console.log('✅ Lucid initialized with Blockfrost provider')
   } catch (error) {
-    console.error('Failed to initialize Lucid with Blockfrost:', error)
+    console.error('❌ Failed to initialize Lucid with Blockfrost:', error)
     throw new Error('Blockfrost APIキーが無効です。正しいAPIキーを入力してください。')
   }
 
@@ -94,46 +101,68 @@ export async function mintSingleNFT(
   metadata: NFTMetadata,
   blockfrostApiKey?: string
 ): Promise<MintResult> {
+  // ウォレットの準備状態を確認
+  console.log('🔍 Checking wallet readiness...');
+  const isReady = await checkWalletReadiness(walletApi);
+  if (!isReady) {
+    throw new Error(
+      'ウォレットが応答しません。Yoroiウォレットが開いているか、ロックされていないか確認してください。'
+    );
+  }
+  console.log('✅ Wallet is ready');
+
   const lucid = await initLucid(blockfrostApiKey)
   const { fromText } = await import('lucid-cardano')
   
   lucid.selectWallet(walletApi)
 
-  // デバッグ情報を追加
-  console.log('Wallet API selected')
-  
+  // ウォレット情報を取得（リトライ付き）
+  console.log('💰 Getting wallet information...');
   try {
-    const address = await lucid.wallet.address()
-    console.log('Wallet address:', address)
+    const address = await retryWalletOperation(
+      () => lucid.wallet.address(),
+      3,
+      1000,
+      'Get wallet address'
+    );
+    console.log('✅ Wallet address:', address);
     
-    const utxos = await lucid.wallet.getUtxos()
-    console.log('UTXOs:', utxos.length, 'utxos found')
+    const utxos = await retryWalletOperation(
+      () => lucid.wallet.getUtxos(),
+      3,
+      1000,
+      'Get UTXOs'
+    );
+    console.log('✅ UTXOs:', utxos.length, 'utxos found');
     
     if (utxos.length === 0) {
-      throw new Error('No UTXOs found in wallet. Please ensure your wallet has some ADA.')
+      throw new Error('UTXOが見つかりません。ウォレットにADAがあることを確認してください。');
     }
-  } catch (error) {
-    console.error('Error getting wallet info:', error)
-    throw new Error('Failed to get wallet information. Please ensure your wallet is properly connected.')
+  } catch (error: any) {
+    console.error('❌ Error getting wallet info:', error);
+    throw new Error(
+      `ウォレット情報の取得に失敗しました: ${parseWalletError(error)}`
+    );
   }
 
-  // Blockfrostなしの場合は、適当な将来のスロットを使用
+  // 現在のスロットを取得
   let currentSlot: number
   let validUntil: number
   
   try {
     currentSlot = await lucid.currentSlot()
     validUntil = currentSlot + 10000
+    console.log('✅ Current slot:', currentSlot, 'Valid until:', validUntil);
   } catch (error) {
-    console.warn('Could not get current slot from network, using fallback calculation')
-    // Cardanoエポック開始時刻からの経過時間でスロットを計算
+    console.warn('⚠️ Could not get current slot from network, using fallback calculation');
     const now = Date.now()
-    const cardanoStartTime = 1506203091000 // 2017-09-23T21:44:51Z
-    const slotLength = 1000 // 1秒 = 1スロット
+    const cardanoStartTime = 1506203091000
+    const slotLength = 1000
     currentSlot = Math.floor((now - cardanoStartTime) / slotLength)
-    validUntil = currentSlot + 10000 // 約2.7時間後
+    validUntil = currentSlot + 10000
   }
   
+  // Minting policy を作成
   const mintingPolicy = lucid.utils.nativeScriptFromJson({
     type: 'all',
     scripts: [
@@ -145,14 +174,16 @@ export async function mintSingleNFT(
   })
 
   const policyId = lucid.utils.mintingPolicyToId(mintingPolicy)
+  console.log('✅ Policy ID:', policyId);
   
   const assets = { [`${policyId}${fromText(assetName)}`]: 1n }
-  
   const nftMetadata = createNFTMetadata(policyId, fromText(assetName), metadata)
 
-  console.log('Building transaction...')
+  // トランザクションをビルド
+  console.log('🔨 Building transaction...');
+  let tx;
   try {
-    const tx = await lucid
+    tx = await lucid
       .newTx()
       .mintAssets(assets)
       .validTo(validUntil)
@@ -160,29 +191,25 @@ export async function mintSingleNFT(
       .attachMetadata(CIP25_METADATA_LABEL, nftMetadata[CIP25_METADATA_LABEL])
       .complete()
     
-    console.log('Transaction built successfully, fee:', tx.fee)
-    
-    const signedTx = await tx.sign().complete()
-    const txHash = await signedTx.submit()
+    console.log('✅ Transaction built successfully');
+    console.log('💰 Estimated fee:', Number(tx.fee) / 1_000_000, 'ADA');
+  } catch (error: any) {
+    console.error('❌ Transaction build failed:', error);
+    throw new Error(`トランザクション構築に失敗しました: ${parseWalletError(error)}`);
+  }
 
+  // トランザクションに署名して送信（タイムアウトとリトライ付き）
+  try {
+    const txHash = await signAndSubmitTransaction(tx, 'NFT Mint');
+    
     return {
       txHash,
       policyId,
       assetNames: [assetName]
-    }
-  } catch (error) {
-    console.error('Detailed mint error:', error)
-    if (error instanceof Error) {
-      if (error.message.includes('Cannot convert undefined to a BigInt')) {
-        throw new Error('ウォレットの残高情報が取得できません。ウォレットが正しく接続されているか、十分なADAがあるか確認してください。')
-      } else if (error.message.includes('UTxO Balance Insufficient')) {
-        throw new Error('ADAの残高が不足しています。手数料とミント費用をカバーするのに十分なADAが必要です。')
-      } else if (error.message.includes('slot')) {
-        throw new Error('タイムスロットエラー: ネットワークとの同期に問題があります。少し待ってから再試行してください。')
-      }
-      throw new Error(`ミント処理でエラーが発生しました: ${error.message}`)
-    }
-    throw error
+    };
+  } catch (error: any) {
+    console.error('❌ Minting failed:', error);
+    throw error; // parseWalletError は signAndSubmitTransaction 内で既に呼ばれている
   }
 }
 
@@ -191,12 +218,20 @@ export async function mintBatchNFTs(
   nfts: Array<{ assetName: string; metadata: NFTMetadata }>,
   blockfrostApiKey?: string
 ): Promise<MintResult> {
+  // ウォレットの準備状態を確認
+  console.log('🔍 Checking wallet readiness...');
+  const isReady = await checkWalletReadiness(walletApi);
+  if (!isReady) {
+    throw new Error(
+      'ウォレットが応答しません。Yoroiウォレットが開いているか、ロックされていないか確認してください。'
+    );
+  }
+
   const lucid = await initLucid(blockfrostApiKey)
   const { fromText } = await import('lucid-cardano')
   
   lucid.selectWallet(walletApi)
 
-  // Blockfrostなしの場合は、適当な将来のスロットを使用
   let currentSlot: number
   let validUntil: number
   
@@ -204,7 +239,7 @@ export async function mintBatchNFTs(
     currentSlot = await lucid.currentSlot()
     validUntil = currentSlot + 10000
   } catch (error) {
-    console.warn('Could not get current slot from network, using fallback calculation')
+    console.warn('Could not get current slot from network, using fallback calculation');
     const now = Date.now()
     const cardanoStartTime = 1506203091000
     const slotLength = 1000
@@ -246,6 +281,7 @@ export async function mintBatchNFTs(
     }
   }
 
+  console.log('🔨 Building batch transaction...');
   const tx = await lucid
     .newTx()
     .mintAssets(assets)
@@ -254,8 +290,9 @@ export async function mintBatchNFTs(
     .attachMetadata(CIP25_METADATA_LABEL, fullMetadata[CIP25_METADATA_LABEL])
     .complete()
 
-  const signedTx = await tx.sign().complete()
-  const txHash = await signedTx.submit()
+  console.log('✅ Batch transaction built, fee:', Number(tx.fee) / 1_000_000, 'ADA');
+
+  const txHash = await signAndSubmitTransaction(tx, 'Batch NFT Mint');
 
   return {
     txHash,
