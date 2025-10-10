@@ -115,7 +115,7 @@ export function useMintWithMeshTxBuilder() {
       })
 
       console.log('Building unsigned transaction...')
-      const unsignedTx = txBuilder.complete()
+      const unsignedTx = await txBuilder.complete()
 
       // Sign and submit (serialized)
       console.log('Requesting signature from wallet...')
