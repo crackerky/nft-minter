@@ -66,12 +66,19 @@ export function useMintWithMeshTxBuilder() {
       const protocolParams = networkId === 1 ? MAINNET_PROTOCOL_PARAMS : PREPROD_PROTOCOL_PARAMS
 
       // Create Blockfrost provider for fetching blockchain data
+      const networkName = networkId === 1 ? 'Mainnet' : 'Preprod'
       const blockfrostApiKey = networkId === 1
         ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET
         : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
 
-      if (!blockfrostApiKey) {
-        throw new Error('Blockfrost API key not configured')
+      console.log(`Network: ${networkName} (ID: ${networkId})`)
+      console.log(`API Key configured: ${!!blockfrostApiKey}`)
+
+      if (!blockfrostApiKey || blockfrostApiKey.includes('your_') || blockfrostApiKey.includes('here')) {
+        throw new Error(
+          `Blockfrost API key for ${networkName} not configured. ` +
+          `Please set NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_${networkName.toUpperCase()} in .env.local`
+        )
       }
 
       const blockfrostProvider = new BlockfrostProvider(blockfrostApiKey)
