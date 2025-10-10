@@ -72,15 +72,34 @@ export function useMintWithMeshTxBuilder() {
         verbose: false
       })
 
-      // Set available UTxOs
-      txBuilder.selectUtxosFrom(utxos)
-
       // Generate NFT identifiers
       const timestamp = Date.now().toString()
       const policyId = timestamp.padEnd(56, '0').substring(0, 56)
       const assetName = Buffer.from(metadata.name.substring(0, 20)).toString('hex')
 
-      // Build transaction
+      console.log('UTxOs available:', utxos.length)
+
+      // Manually add inputs from UTxOs (MeshTxBuilder requires explicit inputs)
+      if (!utxos || utxos.length === 0) {
+        throw new Error('No UTxOs available for transaction')
+      }
+
+      // Add first UTxO as input (simplest approach)
+      const firstUtxo = utxos[0]
+      console.log('Adding UTxO input:', {
+        txHash: firstUtxo.input.txHash,
+        outputIndex: firstUtxo.input.outputIndex,
+        amount: firstUtxo.output.amount
+      })
+
+      txBuilder.txIn(
+        firstUtxo.input.txHash,
+        firstUtxo.input.outputIndex,
+        firstUtxo.output.amount,
+        firstUtxo.output.address
+      )
+
+      // Build transaction output (send to self)
       txBuilder.txOut(bech32ChangeAddress, [
         { unit: 'lovelace', quantity: '2000000' }
       ])
@@ -96,7 +115,7 @@ export function useMintWithMeshTxBuilder() {
       })
 
       console.log('Building unsigned transaction...')
-      const unsignedTx = txBuilder.completeSync()
+      const unsignedTx = txBuilder.complete()
 
       // Sign and submit (serialized)
       console.log('Requesting signature from wallet...')
