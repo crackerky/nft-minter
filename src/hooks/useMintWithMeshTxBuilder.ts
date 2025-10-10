@@ -59,16 +59,28 @@ export function useMintWithMeshTxBuilder() {
       const { ensureBech32Address } = await import('@/lib/address-converter')
       const bech32ChangeAddress = await ensureBech32Address(changeAddress, networkId)
 
-      // Import MeshTxBuilder
-      const { MeshTxBuilder } = await import('@meshsdk/core')
+      // Import MeshTxBuilder and Blockfrost provider
+      const { MeshTxBuilder, BlockfrostProvider } = await import('@meshsdk/core')
       const { PREPROD_PROTOCOL_PARAMS, MAINNET_PROTOCOL_PARAMS } = await import('@/lib/offline-tx-builder')
 
       const protocolParams = networkId === 1 ? MAINNET_PROTOCOL_PARAMS : PREPROD_PROTOCOL_PARAMS
 
-      // Create transaction builder
+      // Create Blockfrost provider for fetching blockchain data
+      const blockfrostApiKey = networkId === 1
+        ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET
+        : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
+
+      if (!blockfrostApiKey) {
+        throw new Error('Blockfrost API key not configured')
+      }
+
+      const blockfrostProvider = new BlockfrostProvider(blockfrostApiKey)
+
+      // Create transaction builder with fetcher
       console.log('Creating transaction...')
       const txBuilder = new MeshTxBuilder({
-        params: protocolParams,
+        fetcher: blockfrostProvider,
+        submitter: blockfrostProvider,
         verbose: false
       })
 
