@@ -59,35 +59,19 @@ export function useMintWithMeshTxBuilder() {
       const { ensureBech32Address } = await import('@/lib/address-converter')
       const bech32ChangeAddress = await ensureBech32Address(changeAddress, networkId)
 
-      // Import MeshTxBuilder and Blockfrost provider
-      const { MeshTxBuilder, BlockfrostProvider } = await import('@meshsdk/core')
+      // Import MeshTxBuilder
+      const { MeshTxBuilder } = await import('@meshsdk/core')
       const { PREPROD_PROTOCOL_PARAMS, MAINNET_PROTOCOL_PARAMS } = await import('@/lib/offline-tx-builder')
 
       const protocolParams = networkId === 1 ? MAINNET_PROTOCOL_PARAMS : PREPROD_PROTOCOL_PARAMS
-
-      // Create Blockfrost provider for fetching blockchain data
       const networkName = networkId === 1 ? 'Mainnet' : 'Preprod'
-      const blockfrostApiKey = networkId === 1
-        ? process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_MAINNET
-        : process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_PREPROD
 
       console.log(`Network: ${networkName} (ID: ${networkId})`)
-      console.log(`API Key configured: ${!!blockfrostApiKey}`)
+      console.log('Building transaction in offline mode (no Blockfrost required)')
 
-      if (!blockfrostApiKey || blockfrostApiKey.includes('your_') || blockfrostApiKey.includes('here')) {
-        throw new Error(
-          `Blockfrost API key for ${networkName} not configured. ` +
-          `Please set NEXT_PUBLIC_BLOCKFROST_PROJECT_ID_${networkName.toUpperCase()} in .env.local`
-        )
-      }
-
-      const blockfrostProvider = new BlockfrostProvider(blockfrostApiKey)
-
-      // Create transaction builder with fetcher
-      console.log('Creating transaction...')
+      // Create transaction builder in offline mode
+      // All necessary data comes from wallet UTxOs
       const txBuilder = new MeshTxBuilder({
-        fetcher: blockfrostProvider,
-        submitter: blockfrostProvider,
         verbose: false
       })
 
@@ -102,6 +86,9 @@ export function useMintWithMeshTxBuilder() {
       if (!utxos || utxos.length === 0) {
         throw new Error('No UTxOs available for transaction')
       }
+
+      // Set protocol parameters for offline mode
+      txBuilder.setNetwork(networkId === 1 ? 'mainnet' : 'preprod')
 
       // Add first UTxO as input (simplest approach)
       const firstUtxo = utxos[0]
@@ -133,8 +120,12 @@ export function useMintWithMeshTxBuilder() {
         ]
       })
 
-      console.log('Building unsigned transaction...')
-      const unsignedTx = await txBuilder.complete()
+      console.log('Completing transaction (offline mode)...')
+
+      // Use completeSync for offline mode with manual protocol params
+      const unsignedTx = txBuilder.completeSync({
+        protocolParams
+      })
 
       // Sign and submit (serialized)
       console.log('Requesting signature from wallet...')
